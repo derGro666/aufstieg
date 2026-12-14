@@ -1,8 +1,4 @@
-/**
- * Dark Mode (Easter Egg): Farben werden beim Setzen auf dem Canvas umgerechnet.
- * Helligkeit wird gespiegelt (heller Hintergrund → dunkel, Tinte → hell), der Farbton bleibt.
- * Kräftige Signalfarben (Gefahr rot/orange, Münzen gold, Herzen) bleiben unverändert.
- */
+/** Dark Mode (Easter Egg) im Neon-Stil: Farben werden beim Setzen auf dem Canvas umgerechnet. */
 
 function parse(c: string): [number, number, number, number] | null {
   const s = c.trim();
@@ -36,31 +32,52 @@ function toHsl(r: number, g: number, b: number): [number, number, number] {
   return [h, s, l];
 }
 
-const cache = new Map<string, string>();
+type Neon = { c: string; glow: boolean; ink?: string };
+const cache = new Map<string, Neon>();
 const outputs = new Set<string>();
 
-/** Rechnet eine CSS-Farbe in die Dark-Mode-Farbe um. Unbekannte Formate bleiben unverändert. */
-export function darkColor(c: string): string {
-  if (outputs.has(c)) return c;
+export const NEON_CYAN = 185;
+/** Umrisse (strokeStyle) der Tinte werden pink, Flächen cyan: zweifarbiger Rave-Look. */
+export const NEON_PINK = 312;
+const BG_HUE = 265;
+
+/**
+ * Neon-Farbschema: Hintergründe fast schwarz-violett, Tinte (Plattformen, Schrift, Umrisse) neon-cyan,
+ * bunte Farben werden zu satten Neonfarben. Rot/Orange bleibt den Gefahren (und Herzen) vorbehalten:
+ * blasse Pastelltöne in diesem Bereich werden zu Magenta verschoben.
+ */
+export function neon(c: string): Neon {
+  if (outputs.has(c)) return { c, glow: false };
   const hit = cache.get(c);
   if (hit) return hit;
   const p = parse(c);
-  let out = c;
+  let res: Neon = { c, glow: false };
   if (p) {
     const [h, s, l] = toHsl(p[0], p[1], p[2]);
-    const vivid = s > 0.6 && l >= 0.4 && l <= 0.75;
-    if (!vivid) {
-      const l2 = Math.max(0.08, Math.min(0.88, 1 - l));
-      const s2 = l > 0.5 ? s * 0.3 : s; // dunkle Hintergründe nur leicht getönt
-      out = `hsla(${h.toFixed(1)}, ${(s2 * 100).toFixed(1)}%, ${(l2 * 100).toFixed(1)}%, ${p[3]})`;
+    const a = p[3];
+    const hsla = (hh: number, ss: number, ll: number) => `hsla(${hh.toFixed(1)}, ${ss.toFixed(1)}%, ${ll.toFixed(1)}%, ${a})`;
+    if (l > 0.85) res = { c: hsla(BG_HUE, 35, 4 + (1 - l) * 40), glow: false };
+    else if (s < 0.35) {
+      if (l < 0.5) res = a < 0.95 ? { c: hsla(BG_HUE, 40, 6), glow: false } : { c: hsla(NEON_CYAN, 100, 60), glow: true, ink: hsla(NEON_PINK, 100, 62) };
+      else res = { c: hsla(NEON_CYAN, 45, 32), glow: false };
+    } else {
+      const dangerHue = h < 30 || h >= 340;
+      const hh = dangerHue && l > 0.72 ? 300 : h;
+      res = { c: hsla(hh, 100, 58), glow: true };
     }
   }
-  cache.set(c, out);
-  outputs.add(out);
-  return out;
+  cache.set(c, res);
+  outputs.add(res.c);
+  if (res.ink) outputs.add(res.ink);
+  return res;
 }
 
-/** Hängt die Umrechnung an fillStyle/strokeStyle des Kontexts; wirkt nur, solange isOn() wahr ist. */
+/** Nur die Farbe (für Tests und einfache Aufrufer). */
+export function darkColor(c: string): string { return neon(c).c; }
+
+export const GLOW_BLUR = 10;
+
+/** Hängt die Umrechnung an fillStyle/strokeStyle des Kontexts; wirkt nur, solange isOn() wahr ist. Neonfarben leuchten (shadowBlur). */
 export function installDark(ctx: CanvasRenderingContext2D, isOn: () => boolean): void {
   const proto = Object.getPrototypeOf(ctx) as object;
   for (const prop of ['fillStyle', 'strokeStyle'] as const) {
@@ -70,7 +87,18 @@ export function installDark(ctx: CanvasRenderingContext2D, isOn: () => boolean):
     Object.defineProperty(ctx, prop, {
       configurable: true,
       get() { return get.call(this); },
-      set(v: unknown) { set.call(this, typeof v === 'string' && isOn() ? darkColor(v) : v); },
+      set(v: unknown) {
+        if (typeof v === 'string' && isOn()) {
+          const n = neon(v);
+          const col = prop === 'strokeStyle' && n.ink ? n.ink : n.c;
+          set.call(this, col);
+          ctx.shadowColor = col;
+          ctx.shadowBlur = n.glow ? GLOW_BLUR : 0;
+        } else {
+          set.call(this, v);
+          if (ctx.shadowBlur) ctx.shadowBlur = 0;
+        }
+      },
     });
   }
 }

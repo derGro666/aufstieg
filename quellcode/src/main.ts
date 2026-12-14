@@ -17,6 +17,7 @@ const input = new Input(view, canvas);
 const sound = new Sound();
 const save = loadSave();
 installDark(ctx, () => save.eggs.dark);
+let pageDark: boolean | null = null;
 sound.enabled = save.settings.sound;
 input.onFirstTouch = () => sound.unlock();
 
@@ -36,7 +37,10 @@ screen = new Title(app);
 document.addEventListener('visibilitychange', () => { if (document.hidden) screen.pause?.(); });
 window.addEventListener('blur', () => screen.pause?.());
 
-startLoop(dt => screen.update(dt), (alpha, frameDt) => screen.render(ctx, alpha, frameDt));
+startLoop(dt => screen.update(dt), (alpha, frameDt) => {
+  if (pageDark !== save.eggs.dark) { pageDark = save.eggs.dark; document.body.style.background = pageDark ? '#07040C' : ''; document.documentElement.style.background = pageDark ? '#07040C' : ''; }
+  screen.render(ctx, alpha, frameDt);
+});
 
 // Nur für automatische Tests: ?test macht das Spiel von außen erreichbar.
 if (location.search.includes('test')) (window as unknown as { __app: App; __screen: () => Screen }).__app = app;
