@@ -33,8 +33,3 @@ export function konamiHit(buf: string[]): boolean {
   const tail = buf.slice(-KONAMI.length);
   return tail.every((k, i) => k.toLowerCase() === KONAMI[i].toLowerCase());
 }
-
-/** Regenbogenfarbe der Figur (nur Optik). */
-export function rainbow(t: number): string {
-  return `hsl(${Math.floor((t * 120) % 360)}, 85%, 66%)`;
-}

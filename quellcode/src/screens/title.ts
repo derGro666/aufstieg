@@ -5,7 +5,7 @@ import { charState } from '../systems/progression';
 import { drawBackground, drawCharacter, drawCoin, drawHeart } from '../render/shapes';
 import { text, drawButton, hitButton, roundRect, wrapLines, type Button } from '../engine/ui';
 import { todayString } from './run';
-import { stepSize, sizeStage, sizeScale, konamiHit, rainbow, UNLOCK_TAPS, TITLE_TAPS, COIN_TAPS } from '../systems/eggs';
+import { stepSize, sizeStage, sizeScale, konamiHit, UNLOCK_TAPS, TITLE_TAPS, COIN_TAPS } from '../systems/eggs';
 import type { App, Screen } from './app';
 
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -63,7 +63,7 @@ export class Title implements Screen {
     this.rain = this.rain.filter(r => r.y < this.layout.H + 40);
     for (const k of this.app.input.consumeKeys()) {
       this.keyBuf.push(k); if (this.keyBuf.length > 12) this.keyBuf.shift();
-      if (konamiHit(this.keyBuf)) { this.keyBuf = []; this.toggleRainbow(); }
+      if (konamiHit(this.keyBuf)) { this.keyBuf = []; this.toggleDark(); }
       if (k === 'ArrowLeft' || k === 'a') this.choose(-1);
       if (k === 'ArrowRight' || k === 'd') this.choose(1);
       if (k === 'Enter' || k === ' ') this.start(false);
@@ -78,15 +78,15 @@ export class Title implements Screen {
 
   private say(text: string): void { this.msg = { text, t: 2.2 }; }
 
-  private toggleRainbow(): void {
+  private toggleDark(): void {
     const e = this.app.save.eggs;
-    e.rainbow = !e.rainbow;
+    e.dark = !e.dark;
     this.app.persist();
     this.app.sound.play('perk');
-    this.say(e.rainbow ? 'Regenbogen an!' : 'Regenbogen aus');
+    this.say(e.dark ? 'Dark Mode an' : 'Dark Mode aus');
   }
 
-  /** Easter Eggs per Tippen: Figur (Salto, 10× schaltet frei), Titel (7× Regenbogen), Münzen (5× Münzregen). */
+  /** Easter Eggs per Tippen: Figur (Salto, 10× schaltet frei), Titel (7× Dark Mode), Münzen (5× Münzregen). */
   private eggTap(x: number, y: number): void {
     const { cy, H } = this.layout;
     const sc = sizeScale(sizeStage(this.app.save.eggs.steps, CHARACTERS.length));
@@ -107,7 +107,7 @@ export class Title implements Screen {
       return;
     }
     if (Math.abs(x - FIELD_W / 2) < 200 && Math.abs(y - (H * 0.12 + 20)) < 40) {
-      if (++this.titleTaps >= TITLE_TAPS) { this.titleTaps = 0; this.toggleRainbow(); }
+      if (++this.titleTaps >= TITLE_TAPS) { this.titleTaps = 0; this.toggleDark(); }
       return;
     }
     if (x < 170 && y < 64) {
@@ -170,7 +170,7 @@ export class Title implements Screen {
       const mid = cy - hy - 22 * 1.9 * sc;
       ctx.translate(chX, mid); ctx.rotate((1 - this.salto) * Math.PI * 2); ctx.translate(-chX, -mid);
     }
-    drawCharacter(ctx, c.id, chX, cy - hy, { vx: 0, vy, squash: jumpT < 0.08 ? 1 - jumpT * 12 : 0, color: save.eggs.rainbow ? rainbow(this.time) : save.color, scale: 1.9 * sc });
+    drawCharacter(ctx, c.id, chX, cy - hy, { vx: 0, vy, squash: jumpT < 0.08 ? 1 - jumpT * 12 : 0, color: save.color, scale: 1.9 * sc });
     ctx.restore();
     if (c.weapon === 'drones') for (let i = 0; i < 2; i++) {
       const a = this.time * 2.6 + i * Math.PI;

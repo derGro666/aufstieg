@@ -35,7 +35,7 @@ import {
 } from '../render/shapes';
 import { Effects } from '../render/effects';
 import { chestTouch } from '../systems/chest';
-import { body, sizeStage, sizeScale, rainbow } from '../systems/eggs';
+import { body, sizeStage, sizeScale } from '../systems/eggs';
 import { CHARACTERS } from '../data/characters';
 import type { App, RunOptions, Screen } from './app';
 
@@ -217,7 +217,6 @@ export class Run implements Screen {
   private wd(a: number, b: number): number { return wrapDelta(a, b, this.arena.width); }
   private wx(x: number): number { return wrapIn(x, this.arena); }
   private meters(): number { return Math.floor(this.maxY / UNITS_PER_METER); }
-  private bodyColor(): string { return this.app.save.eggs.rainbow ? rainbow(this.time) : this.app.save.color; }
   private sfx(n: Parameters<App['sound']['play']>[0], p = 0): void { this.app.sound.play(n, p); }
   private buzz(ms: number | number[]): void { vibrate(this.app.save.settings.vibration, ms); }
 
@@ -1256,7 +1255,7 @@ export class Run implements Screen {
           const x = px + o;
           if (x + 40 < vr.left || x - 40 > vr.right) continue;
           drawCharacter(ctx, this.char.id, x, footY, {
-            vx: p.vx, vy: p.grounded ? 0 : p.vy, squash: this.squash, color: this.bodyColor(), scale: body.scale,
+            vx: p.vx, vy: p.grounded ? 0 : p.vy, squash: this.squash, color: this.app.save.color, scale: body.scale,
             focus: this.focusActive() ? 1 : 0, blink: Math.sin(this.time * 0.9) > 0.985,
           });
         }
@@ -1525,7 +1524,7 @@ export class Run implements Screen {
     this.overlay(ctx, 0.85);
     text(ctx, 'Gipfel erreicht!', FIELD_W / 2, H * 0.2, 44, '#FFFFFF');
     text(ctx, `${this.meters()} m`, FIELD_W / 2, H * 0.28, 34, '#FFC233');
-    drawCharacter(ctx, this.char.id, FIELD_W / 2, H * 0.44, { vx: 0, vy: 300 * Math.sin(this.time * 4), squash: 0, color: this.app.save.eggs.rainbow ? rainbow(this.time) : '#FFD23F', scale: 2 });
+    drawCharacter(ctx, this.char.id, FIELD_W / 2, H * 0.44, { vx: 0, vy: 300 * Math.sin(this.time * 4), squash: 0, color: '#FFD23F', scale: 2 });
     text(ctx, 'Belohnung: Farbe Gipfelgold und 500 Münzen', FIELD_W / 2, H * 0.5, 19, '#FFFFFF', 'center', 600);
     text(ctx, 'Der Endlosmodus ist frei: Bosse kehren stärker zurück.', FIELD_W / 2, H * 0.54, 17, '#FFFFFF', 'center', 500);
     const bw = 340, x = (FIELD_W - bw) / 2;
