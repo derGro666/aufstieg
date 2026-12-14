@@ -2,7 +2,7 @@ import { FIELD_W, COLOR_INK, HUD_H } from '../config/constants';
 import { CHARACTERS, type CharId } from '../data/characters';
 import { SECTIONS } from '../data/sections';
 import { charState } from '../systems/progression';
-import { drawBackground, drawCharacter, drawCoin, drawHeart } from '../render/shapes';
+import { drawBackground, drawCharacter, drawCoin, drawHeart, playerColor, companionColor } from '../render/shapes';
 import { text, drawButton, hitButton, roundRect, wrapLines, type Button } from '../engine/ui';
 import { todayString } from './run';
 import { stepSize, sizeStage, sizeScale, konamiHit, UNLOCK_TAPS, TITLE_TAPS, COIN_TAPS } from '../systems/eggs';
@@ -170,11 +170,11 @@ export class Title implements Screen {
       const mid = cy - hy - 22 * 1.9 * sc;
       ctx.translate(chX, mid); ctx.rotate((1 - this.salto) * Math.PI * 2); ctx.translate(-chX, -mid);
     }
-    drawCharacter(ctx, c.id, chX, cy - hy, { vx: 0, vy, squash: jumpT < 0.08 ? 1 - jumpT * 12 : 0, color: save.color, scale: 1.9 * sc });
+    drawCharacter(ctx, c.id, chX, cy - hy, { vx: 0, vy, squash: jumpT < 0.08 ? 1 - jumpT * 12 : 0, color: playerColor(c, save.color, save.eggs.dark), dark: save.eggs.dark, scale: 1.9 * sc });
     ctx.restore();
     if (c.weapon === 'drones') for (let i = 0; i < 2; i++) {
       const a = this.time * 2.6 + i * Math.PI;
-      ctx.fillStyle = '#FFF'; ctx.strokeStyle = COLOR_INK; ctx.lineWidth = 2.5;
+      ctx.fillStyle = companionColor(c, save.eggs.dark); ctx.strokeStyle = COLOR_INK; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.arc(FIELD_W / 2 + Math.cos(a) * 80, cy - hy - 50 + Math.sin(a) * 30, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
     // Pfeile

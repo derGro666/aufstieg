@@ -31,10 +31,11 @@ import { vibrate } from '../engine/audio';
 import { roundRect, text, drawButton, hitButton, wrapLines, type Button } from '../engine/ui';
 import {
   drawBackground, drawPlatform, drawCharacter, drawEnemy, drawBossBody, drawHazard, drawCoin, drawHeart, drawChest,
-  drawSpring, blinkVisible, WV, drawArenaPlat, setWorldView, drawMarks, drawArenaEdges,
+  drawSpring, blinkVisible, playerColor, companionColor, WV, drawArenaPlat, setWorldView, drawMarks, drawArenaEdges,
 } from '../render/shapes';
 import { Effects } from '../render/effects';
 import { chestTouch } from '../systems/chest';
+import { setTheme, setLightText } from '../render/dark';
 import { body, sizeStage, sizeScale } from '../systems/eggs';
 import { CHARACTERS } from '../data/characters';
 import type { App, RunOptions, Screen } from './app';
@@ -1255,7 +1256,7 @@ export class Run implements Screen {
           const x = px + o;
           if (x + 40 < vr.left || x - 40 > vr.right) continue;
           drawCharacter(ctx, this.char.id, x, footY, {
-            vx: p.vx, vy: p.grounded ? 0 : p.vy, squash: this.squash, color: this.app.save.color, scale: body.scale,
+            vx: p.vx, vy: p.grounded ? 0 : p.vy, squash: this.squash, color: playerColor(this.char, this.app.save.color, this.app.save.eggs.dark), dark: this.app.save.eggs.dark, scale: body.scale,
             focus: this.focusActive() ? 1 : 0, blink: Math.sin(this.time * 0.9) > 0.985,
           });
         }
@@ -1265,7 +1266,7 @@ export class Run implements Screen {
         }
       }
       for (const d of this.drones) {
-        ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = COLOR_INK; ctx.lineWidth = 2.5;
+        ctx.fillStyle = companionColor(this.char, this.app.save.eggs.dark); ctx.strokeStyle = COLOR_INK; ctx.lineWidth = 2.5;
         ctx.beginPath(); ctx.arc(d.x, sy(d.y), 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.fillStyle = COLOR_INK; ctx.beginPath(); ctx.arc(d.x, sy(d.y), 2.5, 0, Math.PI * 2); ctx.fill();
       }
@@ -1303,6 +1304,8 @@ export class Run implements Screen {
     this.drawHud(ctx);
     this.drawHints(ctx);
     if (this.banner) this.drawBanner(ctx);
+    setTheme('menu'); // Menüs im Dark Mode neon-grün
+    setLightText(this.state !== 'climb' && this.state !== 'boss');
     if (this.state === 'perk') this.drawPerkPick(ctx);
     if (this.state === 'paused') this.drawPause(ctx);
     if (this.state === 'dead') this.drawDeath(ctx);
@@ -1524,7 +1527,7 @@ export class Run implements Screen {
     this.overlay(ctx, 0.85);
     text(ctx, 'Gipfel erreicht!', FIELD_W / 2, H * 0.2, 44, '#FFFFFF');
     text(ctx, `${this.meters()} m`, FIELD_W / 2, H * 0.28, 34, '#FFC233');
-    drawCharacter(ctx, this.char.id, FIELD_W / 2, H * 0.44, { vx: 0, vy: 300 * Math.sin(this.time * 4), squash: 0, color: '#FFD23F', scale: 2 });
+    drawCharacter(ctx, this.char.id, FIELD_W / 2, H * 0.44, { vx: 0, vy: 300 * Math.sin(this.time * 4), squash: 0, color: playerColor(this.char, this.app.save.color, this.app.save.eggs.dark), dark: this.app.save.eggs.dark, scale: 2 });
     text(ctx, 'Belohnung: Farbe Gipfelgold und 500 Münzen', FIELD_W / 2, H * 0.5, 19, '#FFFFFF', 'center', 600);
     text(ctx, 'Der Endlosmodus ist frei: Bosse kehren stärker zurück.', FIELD_W / 2, H * 0.54, 17, '#FFFFFF', 'center', 500);
     const bw = 340, x = (FIELD_W - bw) / 2;

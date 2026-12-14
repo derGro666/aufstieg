@@ -3,7 +3,7 @@ import { Input } from './engine/input';
 import { Sound } from './engine/audio';
 import { startLoop } from './engine/loop';
 import { loadSave, writeSave } from './systems/save';
-import { installDark } from './render/dark';
+import { installDark, setTheme, setLightText } from './render/dark';
 import { Run } from './screens/run';
 import { Title } from './screens/title';
 import { Workshop } from './screens/workshop';
@@ -39,6 +39,8 @@ window.addEventListener('blur', () => screen.pause?.());
 
 startLoop(dt => screen.update(dt), (alpha, frameDt) => {
   if (pageDark !== save.eggs.dark) { pageDark = save.eggs.dark; document.body.style.background = pageDark ? '#07040C' : ''; document.documentElement.style.background = pageDark ? '#07040C' : ''; }
+  setTheme(screen instanceof Run ? 'game' : 'menu');
+  setLightText(false);
   screen.render(ctx, alpha, frameDt);
 });
 
