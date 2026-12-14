@@ -1,3 +1,4 @@
+import { setLightText } from '../render/dark';
 import { COLOR_INK } from '../config/constants';
 
 export interface Button {
@@ -47,6 +48,8 @@ export function wrapLines(ctx: CanvasRenderingContext2D, s: string, maxW: number
 
 export function drawButton(ctx: CanvasRenderingContext2D, b: Button, accent: string): void {
   const kind = b.kind ?? 'primary';
+  // Knopfschrift folgt dem Knopf, nicht dem Menügrund (Geisterknöpfe sind durchsichtig: dort bleibt sie hell)
+  const lt = setLightText(kind === 'ghost');
   ctx.save();
   if (b.disabled) ctx.globalAlpha = 0.45;
   roundRect(ctx, b.x, b.y, b.w, b.h, Math.min(18, b.h / 2));
@@ -66,6 +69,7 @@ export function drawButton(ctx: CanvasRenderingContext2D, b: Button, accent: str
     text(ctx, b.label, b.x + b.w / 2, b.y + b.h / 2 + 1, size, col);
   }
   ctx.restore();
+  setLightText(lt);
 }
 
 export function hitButton(buttons: readonly Button[], x: number, y: number): Button | null {

@@ -5,7 +5,9 @@ import { roundRect } from '../engine/ui';
 import type { Platform } from '../systems/physics';
 import type { Enemy } from '../systems/combat';
 import type { Hazard } from '../systems/hazards';
-import type { CharId } from '../data/characters';
+import type { CharId, CharacterDef } from '../data/characters';
+import { pin, neonOf, luminance } from './dark';
+import { DEFAULT_COLOR } from '../data/challenges';
 import type { BossShape } from '../data/bosses';
 import type { BossBody, Mark } from '../systems/bossAttacks';
 import type { ArenaPlat } from '../systems/arenaPlatforms';
@@ -191,7 +193,21 @@ export function drawHeart(ctx: Ctx, x: number, y: number, s: number, full: boole
   ctx.stroke();
 }
 
-export interface CharLook { vx: number; vy: number; squash: number; color: string; blink?: boolean; focus?: number; scale?: number; }
+export interface CharLook { vx: number; vy: number; squash: number; color: string; blink?: boolean; focus?: number; scale?: number; dark?: boolean; }
+
+const DARK_EDGE = '#0E0A16';
+
+/** Körperfarbe: gewählte Herausforderungsfarbe, sonst Charakterfarbe; im Dark Mode als Neon. */
+export function playerColor(c: CharacterDef, saved: string, dark: boolean): string {
+  const custom = !!saved && saved.toUpperCase() !== DEFAULT_COLOR.toUpperCase();
+  if (!dark) return custom ? saved : c.color;
+  return custom ? neonOf(saved) : pin(c.neon, true);
+}
+
+/** Farbe der Begleiter (Drohnen). */
+export function companionColor(c: CharacterDef, dark: boolean): string {
+  return dark ? pin(c.companionNeon ?? '#FFFFFF', true) : (c.companion ?? '#FFFFFF');
+}
 
 /** Spielfigur: Farbe (Standard weiß) mit dunkler Kontur und Augen, Form je Charakter. */
 export function drawCharacter(ctx: Ctx, id: CharId, x: number, footY: number, o: CharLook): void {
@@ -212,8 +228,11 @@ export function drawCharacter(ctx: Ctx, id: CharId, x: number, footY: number, o:
     ctx.stroke();
     ctx.globalAlpha = 1;
   }
+  // Dark Mode: leuchtender Neon-Körper mit dunkler Kontur; sonst dunkle Kontur, Augen hell auf dunklen Körpern
+  const edge = o.dark ? pin(DARK_EDGE) : COLOR_INK;
+  const eyes = o.dark ? edge : (luminance(o.color) < 0.2 ? '#FFFFFF' : COLOR_INK);
   ctx.lineWidth = 3.5 * s;
-  ctx.strokeStyle = COLOR_INK;
+  ctx.strokeStyle = edge;
   ctx.fillStyle = o.color;
   // Zubehör hinter dem Körper
   if (id === 'feder') {
@@ -249,7 +268,7 @@ export function drawCharacter(ctx: Ctx, id: CharId, x: number, footY: number, o:
   // Augen
   const look = Math.max(-1, Math.min(1, o.vx / 420)) * 4 * s;
   const lookY = o.vy > 0 ? -2 : 1.5;
-  ctx.fillStyle = COLOR_INK;
+  ctx.fillStyle = eyes;
   if (o.blink) {
     ctx.fillRect(x - 10 * s + look, footY - h * 0.62, 7 * s, 2.5 * s);
     ctx.fillRect(x + 3 * s + look, footY - h * 0.62, 7 * s, 2.5 * s);
@@ -260,6 +279,7 @@ export function drawCharacter(ctx: Ctx, id: CharId, x: number, footY: number, o:
     ctx.fill();
   }
   if (id === 'brocken') {
+    ctx.strokeStyle = eyes;
     ctx.lineWidth = 3 * s;
     ctx.beginPath();
     ctx.moveTo(x - 13 * s + look, footY - h * 0.8);

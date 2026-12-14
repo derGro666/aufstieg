@@ -3,7 +3,7 @@ import { UPGRADES } from '../data/upgrades';
 import { CHARACTERS } from '../data/characters';
 import { CHALLENGES, DEFAULT_COLOR } from '../data/challenges';
 import { buyState, buyUpgrade, charState, buyChar, level, upgradeCost } from '../systems/progression';
-import { drawBackground, drawCharacter, drawCoin } from '../render/shapes';
+import { drawBackground, drawCharacter, drawCoin, playerColor } from '../render/shapes';
 import { text, drawButton, hitButton, roundRect, type Button } from '../engine/ui';
 import type { App, Screen } from './app';
 
@@ -116,7 +116,7 @@ export class Workshop implements Screen {
       roundRect(ctx, 16, y, FIELD_W - 32, rowH - 8, 14); ctx.fill();
       ctx.save();
       if (st !== 'owned') ctx.globalAlpha = 0.4;
-      drawCharacter(ctx, c.id, 56, y + rowH - 22, { vx: 0, vy: 0, squash: 0, color: save.color, scale: Math.min(1.2, rowH / 80) });
+      drawCharacter(ctx, c.id, 56, y + rowH - 22, { vx: 0, vy: 0, squash: 0, color: playerColor(c, save.color, save.eggs.dark), dark: save.eggs.dark, scale: Math.min(1.2, rowH / 80) });
       ctx.restore();
       text(ctx, c.name, 100, y + rowH * 0.3, 21, COLOR_INK, 'left');
       text(ctx, `${c.role} · ${c.hearts} Herzen`, 100, y + rowH * 0.58, 15, '#4A4E69', 'left', 500);
@@ -138,7 +138,7 @@ export class Workshop implements Screen {
     let y = top + CHARACTERS.length * rowH + 14;
     text(ctx, 'Farben (durch Herausforderungen)', FIELD_W / 2, y, 18, COLOR_INK);
     y += 36;
-    const all = [{ color: DEFAULT_COLOR, text: 'Standard', id: '' }, ...CHALLENGES.map(c => ({ color: c.color, text: c.text, id: c.id }))];
+    const all = [{ color: DEFAULT_COLOR, text: 'Charakterfarbe', id: '' }, ...CHALLENGES.map(c => ({ color: c.color, text: c.text, id: c.id }))];
     all.forEach((c, i) => {
       const x = 46 + i * 64;
       const got = save.colors.includes(c.color);
