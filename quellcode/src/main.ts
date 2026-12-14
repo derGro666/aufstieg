@@ -2,7 +2,7 @@ import { View } from './engine/view';
 import { Input } from './engine/input';
 import { Sound } from './engine/audio';
 import { startLoop } from './engine/loop';
-import { loadSave, writeSave } from './systems/save';
+import { loadSave, writeSave, onLaunch, revertTempChars } from './systems/save';
 import { installDark, setTheme, setLightText } from './render/dark';
 import { Run } from './screens/run';
 import { Title } from './screens/title';
@@ -16,6 +16,8 @@ const view = new View(canvas);
 const input = new Input(view, canvas);
 const sound = new Sound();
 const save = loadSave();
+onLaunch(save);
+writeSave(save);
 installDark(ctx, () => save.eggs.dark);
 let pageDark: boolean | null = null;
 sound.enabled = save.settings.sound;
@@ -25,7 +27,10 @@ let screen: Screen;
 const app: App = {
   view, input, sound, save,
   persist: () => writeSave(save),
-  setScreen: s => { screen = s; input.consumeTaps(); input.consumeKeys(); input.consumeSwipes(); input.releaseAll(); },
+  setScreen: s => {
+    // Nach einer Runde verfallen per Test-Cheat freigeschaltete Charaktere
+    if (screen instanceof Run && !(s instanceof Run) && revertTempChars(save)) writeSave(save);
+    screen = s; input.consumeTaps(); input.consumeKeys(); input.consumeSwipes(); input.releaseAll(); },
   toTitle: () => app.setScreen(new Title(app)),
   toWorkshop: (back, tab?: 'upgrades' | 'chars') => app.setScreen(new Workshop(app, back, tab)),
   toSettings: back => app.setScreen(new SettingsScreen(app, back)),

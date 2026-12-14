@@ -100,7 +100,7 @@ export class Workshop implements Screen {
         },
       };
       drawButton(ctx, b, COLOR_INK);
-      if (st !== 'max' && st !== 'locked') drawCoin(ctx, b.x + 18, b.y + b.h / 2, 0, 8);
+      if (st !== 'max' && st !== 'locked') drawCoin(ctx, b.x + 18, b.y + b.h / 2, this.time, 8);
       this.buttons.push(b);
     });
   }

@@ -1331,7 +1331,7 @@ export class Run implements Screen {
     text(ctx, `${this.meters()} m`, FIELD_W / 2, HUD_H / 2 - (this.opts.daily ? 6 : 0), 32, COLOR_INK);
     if (this.opts.daily) text(ctx, 'Tageslauf', FIELD_W / 2, HUD_H - 10, 13, COLOR_INK, 'center', 600);
     // Münzen rechts
-    drawCoin(ctx, FIELD_W - 128, HUD_H / 2, 0, 10);
+    drawCoin(ctx, FIELD_W - 128, HUD_H / 2, this.time, 10);
     text(ctx, `${Math.floor(this.coins)}`, FIELD_W - 112, HUD_H / 2 + 1, 22, COLOR_INK, 'left');
     // Pause-Knopf
     ctx.fillStyle = COLOR_INK;

@@ -7,15 +7,30 @@ import { BOSSES } from '../data/bosses';
 
 type BoolKey = Exclude<keyof Settings, 'bossZoom'>;
 
+export const TEST_HOLD_MS = 4000;
+/** Der Testmodus-Knopf ist versteckt, bis man 4 s auf seinen Platz drückt (gilt bis zum nächsten Spielstart). */
+const secret = { visible: false };
+
 /** Einstellungen: Ton, Vibration, Bildschirmwackeln, Vollbild, Testmodus. */
 export class SettingsScreen implements Screen {
   private buttons: Button[] = [];
   private note = '';
+  private slot = { x: 30, y: 510, w: 480, h: 84 };
 
   constructor(private readonly app: App, private readonly back: () => void) {}
 
   update(): void {
     this.app.input.consumeSwipes();
+    if (!secret.visible) {
+      const h = this.app.input.holdInfo();
+      const r = this.slot;
+      if (h && h.x >= r.x && h.x <= r.x + r.w && h.y >= r.y && h.y <= r.y + r.h && performance.now() - h.t >= TEST_HOLD_MS) {
+        secret.visible = true;
+        this.app.sound.play('perk');
+        this.app.input.releaseAll();
+        this.app.input.consumeTaps();
+      }
+    }
     for (const k of this.app.input.consumeKeys()) if (k === 'Escape') this.back();
     for (const t of this.app.input.consumeTaps()) {
       const b = hitButton(this.buttons, t.x, t.y);
@@ -74,7 +89,6 @@ export class SettingsScreen implements Screen {
       ['sound', 'Ton', 'Kurze Effekte'],
       ['vibration', 'Vibration', 'Nur wo verfügbar (Android)'],
       ['shake', 'Bildschirmwackeln', 'Bei Treffern und Stampfen'],
-      ['test', 'Testmodus', 'Im Pausemenü: Boss sofort, Abschnitt wählen …'],
     ];
     let y = 120;
     for (const [k, label, sub] of rows) {
@@ -87,6 +101,14 @@ export class SettingsScreen implements Screen {
     drawButton(ctx, fs, COLOR_INK);
     this.buttons.push(fs);
     y += 90;
+    // Versteckter fünfter Knopf: Testmodus
+    this.slot = { x: 30, y, w: FIELD_W - 60, h: 84 };
+    if (secret.visible) {
+      const tb: Button = { ...this.slot, label: `Testmodus: ${s.test ? 'an' : 'aus'}`, sub: 'Im Pausemenü: Boss sofort, Abschnitt wählen …', kind: s.test ? 'primary' : 'secondary', action: () => this.toggle('test') };
+      drawButton(ctx, tb, '#FFC233');
+      this.buttons.push(tb);
+    }
+    y += 100;
     if (this.note) text(ctx, this.note, FIELD_W / 2, y, 17, COLOR_INK, 'center', 500);
     if (s.test) this.drawBossStats(ctx, y + (this.note ? 18 : 0));
     text(ctx, 'Steuerung: linke/rechte Hälfte halten = lenken.', FIELD_W / 2, H - 110, 16, COLOR_INK, 'center', 500);

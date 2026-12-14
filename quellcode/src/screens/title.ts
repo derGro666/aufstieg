@@ -96,13 +96,15 @@ export class Title implements Screen {
       this.app.sound.play('jump', Math.min(1, this.charTaps / UNLOCK_TAPS));
       const c = CHARACTERS[this.idx];
       if (this.charTaps === UNLOCK_TAPS) {
-        if (!this.app.save.chars.includes(c.id)) {
+        if (!this.app.save.settings.test) { /* Freischalt-Cheat nur im Testmodus */ }
+        else if (!this.app.save.chars.includes(c.id)) {
           this.app.save.chars.push(c.id);
+          this.app.save.eggs.temp.push(c.id);
           this.app.save.char = c.id;
           this.app.persist();
           this.app.sound.play('perk');
-          this.say(`${c.name} freigeschaltet!`);
-        } else this.say('Hihi, das kitzelt!');
+          this.say(`${c.name} freigeschaltet (für eine Runde)`);
+        } else if (this.app.save.eggs.temp.includes(c.id) || c.id === 'pip' || this.app.save.chars.includes(c.id)) this.say('Hihi, das kitzelt!');
       }
       return;
     }

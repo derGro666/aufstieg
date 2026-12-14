@@ -112,6 +112,11 @@ export class Input {
   /** Irgendeine Zone oder Taste gehalten (Bosskampf: springen). */
   held(): boolean { return this.zones().length > 0; }
   isTouching(): boolean { return this.pointers.size > 0; }
+  /** Erster gehaltener Finger/Mausknopf: Startpunkt (Feld) und Startzeit (ms). */
+  holdInfo(): { x: number; y: number; t: number } | null {
+    for (const p of this.pointers.values()) return { x: p.sx, y: p.sy, t: p.t };
+    return null;
+  }
 
   /** Verwirft gehaltene Finger (z. B. nach einem Menü-Tipp), bis sie neu aufsetzen. */
   releaseAll(): void { for (const p of this.pointers.values()) p.zone = null; }

@@ -31,3 +31,25 @@ describe('Easter Eggs', () => {
     expect(konamiHit(KONAMI.slice(1))).toBe(false);
   });
 });
+
+import { defaultSave, revertTempChars, onLaunch, migrate } from './save';
+
+describe('Test-Cheat Freischalten', () => {
+  it('vorübergehende Charaktere verfallen nach der Runde, gekaufte bleiben', () => {
+    const d = defaultSave();
+    d.chars.push('brocken', 'funke');
+    d.eggs.temp = ['funke'];
+    d.char = 'funke';
+    expect(revertTempChars(d)).toBe(true);
+    expect(d.chars).toEqual(['pip', 'brocken']);
+    expect(d.char).toBe('pip');
+    expect(revertTempChars(d)).toBe(false);
+  });
+  it('Spielstart: Testmodus aus, Cheat-Charaktere weg', () => {
+    const d = migrate({ settings: { test: true }, chars: ['pip', 'feder'], eggs: { steps: 3, dark: true, temp: ['feder'] } });
+    onLaunch(d);
+    expect(d.settings.test).toBe(false);
+    expect(d.chars).toEqual(['pip']);
+    expect(d.eggs.dark).toBe(true);
+  });
+});
