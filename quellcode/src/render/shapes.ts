@@ -6,7 +6,7 @@ import type { Platform } from '../systems/physics';
 import type { Enemy } from '../systems/combat';
 import type { Hazard } from '../systems/hazards';
 import type { CharId, CharacterDef } from '../data/characters';
-import { pin, neonOf, luminance } from './dark';
+import { pin, neonOf, luminance, isDarkMode } from './dark';
 import { DEFAULT_COLOR } from '../data/challenges';
 import type { BossShape } from '../data/bosses';
 import type { BossBody, Mark } from '../systems/bossAttacks';
@@ -189,7 +189,7 @@ export function drawHeart(ctx: Ctx, x: number, y: number, s: number, full: boole
   ctx.closePath();
   if (full) { ctx.fillStyle = '#FF4D6D'; ctx.fill(); }
   ctx.lineWidth = 2.5;
-  ctx.strokeStyle = COLOR_INK;
+  ctx.strokeStyle = isDarkMode() ? pin('#FF2B4A', true) : COLOR_INK; // Dark Mode: rote Umrandung
   ctx.stroke();
 }
 

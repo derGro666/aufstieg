@@ -51,6 +51,9 @@ const BG_HUE = 265;
 const BG_MIN_L = 10;
 
 export function setTheme(t: Theme): void { theme = t; }
+let darkOn: () => boolean = () => false;
+/** Ist der Dark Mode gerade aktiv? */
+export function isDarkMode(): boolean { return darkOn(); }
 let lightText = false;
 /** Text auf abgedunkelten Menüflächen: weiße Schrift bleibt hell (in der Themenfarbe) statt dunkel zu werden. */
 export function setLightText(on: boolean): boolean { const was = lightText; lightText = on; return was; }
@@ -126,6 +129,7 @@ export function darkColor(c: string): string { return neon(c).c; }
  * halbtransparenten Rand in ihrer Farbe (ein zusätzlicher einfacher Strich statt Weichzeichnen).
  */
 export function installDark(ctx: CanvasRenderingContext2D, isOn: () => boolean): void {
+  darkOn = isOn;
   const proto = CanvasRenderingContext2D.prototype;
   const fillD = Object.getOwnPropertyDescriptor(proto, 'fillStyle');
   const strokeD = Object.getOwnPropertyDescriptor(proto, 'strokeStyle');
