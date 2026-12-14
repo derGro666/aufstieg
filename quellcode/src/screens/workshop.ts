@@ -16,6 +16,9 @@ export class Workshop implements Screen {
   private scroll = 0;
   private flash = '';
   private flashT = 0;
+  /** Kauf-Bestätigung (Ja/Nein), solange offen gehen Tipps nur an sie. */
+  private confirm: { title: string; cost: number; yes: () => void } | null = null;
+  private confirmButtons: Button[] = [];
 
   constructor(private readonly app: App, private readonly back: () => void, private tab: Tab = 'upgrades') {}
 
@@ -23,6 +26,17 @@ export class Workshop implements Screen {
     this.time += dt;
     this.flashT = Math.max(0, this.flashT - dt);
     this.app.input.consumeSwipes();
+    if (this.confirm) {
+      for (const k of this.app.input.consumeKeys()) {
+        if (k === 'Escape' || k === 'n') this.closeConfirm(false);
+        else if (k === 'Enter' || k === 'j') this.closeConfirm(true);
+      }
+      for (const t of this.app.input.consumeTaps()) {
+        const b = hitButton(this.confirmButtons, t.x, t.y);
+        if (b) { b.action(); break; }
+      }
+      return;
+    }
     for (const k of this.app.input.consumeKeys()) if (k === 'Escape') this.back();
     for (const t of this.app.input.consumeTaps()) {
       const b = hitButton(this.buttons, t.x, t.y);
@@ -31,6 +45,36 @@ export class Workshop implements Screen {
   }
 
   private say(s: string): void { this.flash = s; this.flashT = 1.6; }
+
+  private ask(title: string, cost: number, yes: () => void): void {
+    this.confirm = { title, cost, yes };
+    this.app.sound.play('click');
+  }
+
+  private closeConfirm(ok: boolean): void {
+    const c = this.confirm;
+    this.confirm = null;
+    if (ok && c) c.yes(); else this.app.sound.play('click');
+  }
+
+  private drawConfirm(ctx: CanvasRenderingContext2D, H: number): void {
+    const c = this.confirm!;
+    this.confirmButtons = [];
+    ctx.fillStyle = 'rgba(43,45,66,0.6)';
+    ctx.fillRect(0, 0, FIELD_W, H);
+    const w = FIELD_W - 80, h = 230, x = 40, y = H / 2 - h / 2;
+    ctx.fillStyle = '#FFFFFF';
+    roundRect(ctx, x, y, w, h, 20); ctx.fill();
+    ctx.strokeStyle = COLOR_INK; ctx.lineWidth = 3; ctx.stroke();
+    text(ctx, c.title, FIELD_W / 2, y + 44, 24, COLOR_INK);
+    drawCoin(ctx, FIELD_W / 2 - 46, y + 92, this.time, 13);
+    text(ctx, `${c.cost} Münzen`, FIELD_W / 2 - 26, y + 93, 22, COLOR_INK, 'left', 700);
+    const bw = (w - 60) / 2;
+    const no: Button = { x: x + 20, y: y + h - 90, w: bw, h: 68, label: 'Nein', kind: 'secondary', action: () => this.closeConfirm(false) };
+    const yes: Button = { x: x + 40 + bw, y: y + h - 90, w: bw, h: 68, label: 'Ja, kaufen', kind: 'primary', action: () => this.closeConfirm(true) };
+    drawButton(ctx, no, COLOR_INK); drawButton(ctx, yes, COLOR_INK);
+    this.confirmButtons.push(no, yes);
+  }
 
   render(ctx: CanvasRenderingContext2D): void {
     const H = this.app.view.fieldH;
@@ -68,6 +112,7 @@ export class Workshop implements Screen {
       text(ctx, this.flash, FIELD_W / 2, H - 52, 19, '#FFFFFF', 'center', 600);
       ctx.globalAlpha = 1;
     }
+    if (this.confirm) this.drawConfirm(ctx, H);
     void this.scroll;
     ctx.restore();
   }
@@ -96,7 +141,9 @@ export class Workshop implements Screen {
         action: () => {
           if (st === 'locked') { this.say(`Erst nach Sieg über Boss ${lvl + 1}`); return; }
           if (st === 'coins') { this.say(`Es fehlen ${upgradeCost(u, lvl) - save.coins} Münzen`); return; }
-          if (buyUpgrade(save, u.id)) { this.app.sound.play('perk'); this.app.persist(); this.say(`${u.name} Stufe ${lvl + 1} gekauft`); }
+          this.ask(`${u.name} Stufe ${lvl + 1} kaufen?`, upgradeCost(u, lvl), () => {
+            if (buyUpgrade(save, u.id)) { this.app.sound.play('perk'); this.app.persist(); this.say(`${u.name} Stufe ${lvl + 1} gekauft`); }
+          });
         },
       };
       drawButton(ctx, b, COLOR_INK);
@@ -128,7 +175,9 @@ export class Workshop implements Screen {
           if (st === 'owned') { save.char = c.id; this.app.persist(); this.app.sound.play('click'); return; }
           if (st === 'locked') { this.say(c.unlock.text); return; }
           if (st === 'coins') { this.say(`Es fehlen ${c.unlock.coins - save.coins} Münzen`); return; }
-          if (buyChar(save, c)) { save.char = c.id; this.app.sound.play('perk'); this.app.persist(); this.say(`${c.name} freigeschaltet!`); }
+          this.ask(`${c.name} freischalten?`, c.unlock.coins, () => {
+            if (buyChar(save, c)) { save.char = c.id; this.app.sound.play('perk'); this.app.persist(); this.say(`${c.name} freigeschaltet!`); }
+          });
         },
       };
       drawButton(ctx, b, COLOR_INK);
