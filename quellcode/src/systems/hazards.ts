@@ -1,4 +1,5 @@
-import { PLAYER_HIT_HALF_W, PLAYER_H } from '../config/constants';
+import { PLAYER_HIT_HALF_W as HIT_W, PLAYER_H as BODY_H } from '../config/constants';
+import { body } from './eggs';
 import { wrapDelta } from './physics';
 import { CLIMB_ARENA, wrapIn, arenaRight, type Arena } from './arena';
 
@@ -78,22 +79,22 @@ export function updateHazard(h: Hazard, dt: number, b: ArenaBounds): void {
 /** Trifft die Gefahr die Figur (Mitte x, Füße y)? */
 export function hitsPlayer(h: Hazard, px: number, py: number, arena: Arena = CLIMB_ARENA): boolean {
   if (isWarning(h) || h.dead) return false;
-  const left = px - PLAYER_HIT_HALF_W, right = px + PLAYER_HIT_HALF_W;
-  const bottom = py + 2, top = py + PLAYER_H - 4;
+  const left = px - (HIT_W * body.scale), right = px + (HIT_W * body.scale);
+  const bottom = py + 2, top = py + (BODY_H * body.scale) - 4;
   switch (h.kind) {
     case 'bullet': {
       const dx = h.wrap ? wrapDelta(px, h.x, arena.width) : h.x - px;
-      const cx = Math.max(-PLAYER_HIT_HALF_W, Math.min(PLAYER_HIT_HALF_W, dx));
+      const cx = Math.max(-(HIT_W * body.scale), Math.min((HIT_W * body.scale), dx));
       const cy = Math.max(bottom, Math.min(top, h.y));
       return (dx - cx) ** 2 + (h.y - cy) ** 2 < h.r * h.r;
     }
     case 'wave':
     case 'blade': {
       const dx = h.wrap ? wrapDelta(px, h.x, arena.width) : h.x - px;
-      return Math.abs(dx) < h.w / 2 + PLAYER_HIT_HALF_W && top > h.y0 && bottom < h.y1;
+      return Math.abs(dx) < h.w / 2 + (HIT_W * body.scale) && top > h.y0 && bottom < h.y1;
     }
     case 'laser':
-      return Math.abs(wrapDelta(px, h.x, arena.width)) < h.w / 2 + PLAYER_HIT_HALF_W;
+      return Math.abs(wrapDelta(px, h.x, arena.width)) < h.w / 2 + (HIT_W * body.scale);
     case 'zone':
       return bottom < h.y1 && right > h.x0 && left < h.x1;
   }

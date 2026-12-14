@@ -34,6 +34,9 @@ import {
   drawSpring, blinkVisible, WV, drawArenaPlat, setWorldView, drawMarks, drawArenaEdges,
 } from '../render/shapes';
 import { Effects } from '../render/effects';
+import { chestTouch } from '../systems/chest';
+import { body, sizeStage, sizeScale } from '../systems/eggs';
+import { CHARACTERS } from '../data/characters';
 import type { App, RunOptions, Screen } from './app';
 
 type State = 'climb' | 'bossPan' | 'boss' | 'bossWin' | 'perk' | 'dead' | 'summit' | 'paused';
@@ -66,6 +69,8 @@ export class Run implements Screen {
   private prevX = 0; private prevY = 0; private prevPy = 0;
   camY = 0; private prevCamY = 0;
   private maxY = 0;
+  private egg42 = false;
+  private chestPending = false;
   private time = 0;
   private stateT = 0;
   private hitstop = 0;
@@ -153,6 +158,8 @@ export class Run implements Screen {
   private copyNote = '';
 
   constructor(private readonly app: App, readonly opts: RunOptions) {
+    // Easter Egg: Größe aus der Charakterauswahl (nur Sprite und Trefferfläche, keine Werte)
+    body.scale = sizeScale(sizeStage(app.save.eggs.steps, CHARACTERS.length));
     const save = app.save;
     this.char = charDef(save.char);
     this.seed = opts.daily ? dailySeed(todayString()) : (Math.random() * 0xffffffff) >>> 0;
@@ -337,6 +344,12 @@ export class Run implements Screen {
         this.sfx('marker');
         this.fx.text(FIELD_W / 2, mk * MARKER_EVERY + 30, `${(mk * MARKER_EVERY) / UNITS_PER_METER} m`, COLOR_INK, 30);
       }
+      // Easter Egg: bei 42 m ein kurzer Gruß (nur Text und Funken)
+      if (!this.egg42 && this.meters() >= 42) {
+        this.egg42 = true;
+        if (this.meters() < 50) this.fx.text(p.x, p.y + 90, '42 – die Antwort!', '#7B61FF', 22);
+        if (this.meters() < 50) this.fx.burst(p.x, p.y + 30, 12, '#7B61FF', 200, 4);
+      }
     }
     this.level.ensure(this.camY + H + (this.zoom < 1 ? 900 : 400));
     this.level.prune(this.camY - 300);
@@ -361,12 +374,13 @@ export class Run implements Screen {
 
     this.updateHazards(dt, this.camY - 100, this.camY + H, false);
     this.updateCoins(dt);
+    this.touchChests();
     this.fireWeapons(dt, this.climbTargets());
     this.updateShots(dt);
     this.checkChallenges();
 
     // Tod unter dem unteren Rand (oder Rettungsfeder)
-    if (p.y + PLAYER_H < this.camY) {
+    if (p.y + PLAYER_H * body.scale < this.camY) {
       if (this.stats.rescue && this.rescueUsedIn !== this.level.section) {
         this.rescueUsedIn = this.level.section;
         p.y = this.camY + 10;
@@ -388,7 +402,7 @@ export class Run implements Screen {
       this.startBoss(pl);
       return;
     }
-    if (pl.chest) this.openChest(pl);
+    if (this.chestPending) { this.chestPending = false; this.openPerks('chest', 'Truhe geöffnet', () => { this.state = 'climb'; }); }
     if (pl.kind === 'fragile') {
       pl.solid = false;
       pl.broken = 0.0001;
@@ -452,7 +466,7 @@ export class Run implements Screen {
 
   private updateCoins(dt: number): void {
     const p = this.player;
-    const pcx = p.x, pcy = p.y + PLAYER_H / 2;
+    const pcx = p.x, pcy = p.y + PLAYER_H * body.scale / 2;
     for (const c of this.level.coins) {
       if (c.taken) continue;
       const dx = wrapDelta(pcx, c.x), dy = c.y - pcy;
@@ -462,7 +476,7 @@ export class Run implements Screen {
         c.x = wrapIn(c.x - dx * k, CLIMB_ARENA);
         c.y -= dy * k;
       }
-      if (Math.abs(dx) < PLAYER_HIT_HALF_W + COIN_R && Math.abs(dy) < PLAYER_H / 2 + COIN_R) {
+      if (Math.abs(dx) < PLAYER_HIT_HALF_W * body.scale + COIN_R && Math.abs(dy) < PLAYER_H * body.scale / 2 + COIN_R) {
         c.taken = true;
         this.coins += this.stats.coinMult;
         this.lastCoinY = p.y;
@@ -472,14 +486,25 @@ export class Run implements Screen {
     }
   }
 
-  /** Truhe öffnet sich beim Landen auf ihrer Plattform, egal wo man aufkommt. */
-  private openChest(pl: Platform): void {
+  /** Truhe wird bei Berührung eingesammelt (auch von unten oder seitlich); die Perk-Wahl öffnet bei der nächsten Landung. */
+  private touchChests(): void {
+    const p = this.player;
+    const hw = PLAYER_HIT_HALF_W * body.scale, ph = PLAYER_H * body.scale;
+    for (const pl of this.level.platforms) {
+      if (!pl.chest) continue;
+      const cx = pl.x + pl.w / 2;
+      if (chestTouch(p.x, p.y, hw, ph, cx, pl.y)) this.takeChest(pl);
+    }
+  }
+
+  private takeChest(pl: Platform): void {
     pl.chest = false;
+    this.chestPending = true;
     const cx = pl.x + pl.w / 2;
     this.sfx('chest');
     this.buzz(30);
     this.fx.burst(cx, pl.y + 20, 20, COLOR_COIN, 260);
-    this.openPerks('chest', 'Truhe geöffnet', () => { this.state = 'climb'; });
+    this.fx.text(cx, pl.y + 60, 'Truhe!', '#B07D00', 20);
   }
 
   private climbTargets(): Target[] {
@@ -501,7 +526,7 @@ export class Run implements Screen {
   private fireWeapons(dt: number, targets: Target[]): void {
     const p = this.player;
     const st = this.stats;
-    const ox = p.x, oy = p.y + PLAYER_H * 0.55;
+    const ox = p.x, oy = p.y + PLAYER_H * body.scale * 0.55;
     if (this.char.weapon === 'drones') {
       this.drones.forEach((d, i) => {
         d.a += dt * 2.6;
@@ -1230,13 +1255,13 @@ export class Run implements Screen {
           const x = px + o;
           if (x + 40 < vr.left || x - 40 > vr.right) continue;
           drawCharacter(ctx, this.char.id, x, footY, {
-            vx: p.vx, vy: p.grounded ? 0 : p.vy, squash: this.squash, color: this.app.save.color,
+            vx: p.vx, vy: p.grounded ? 0 : p.vy, squash: this.squash, color: this.app.save.color, scale: body.scale,
             focus: this.focusActive() ? 1 : 0, blink: Math.sin(this.time * 0.9) > 0.985,
           });
         }
         if (this.shieldReady) {
           ctx.strokeStyle = '#7FC8F8'; ctx.lineWidth = 3; ctx.globalAlpha = 0.7;
-          ctx.beginPath(); ctx.arc(px, footY - 22, 34, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+          ctx.beginPath(); ctx.arc(px, footY - 22 * body.scale, 34 * body.scale, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
         }
       }
       for (const d of this.drones) {

@@ -1,3 +1,4 @@
+import { body } from './eggs';
 import {
   FIELD_W, GRAVITY, JUMP_V, SIDE_MAX, SIDE_ACCEL_TIME, SIDE_RELEASE_TIME,
   MAX_FALL_V, PLAYER_FOOT_HALF_W, HALF_MULT, PLATFORM_H,
@@ -108,7 +109,7 @@ export function stepPlayer(
     let best: Platform | null = null;
     for (const pl of platforms) {
       if (!pl.solid) continue;
-      if (prevY >= pl.y && p.y <= pl.y && overlapsX(p.x, PLAYER_FOOT_HALF_W, pl)) {
+      if (prevY >= pl.y && p.y <= pl.y && overlapsX(p.x, PLAYER_FOOT_HALF_W * body.scale, pl)) {
         if (!best || pl.y > best.y) best = pl;
       }
     }
@@ -165,7 +166,7 @@ export function stepBoss(
     let best: Platform | null = null;
     for (const pl of plats) {
       if (!pl.solid) continue;
-      if (prevY >= pl.y && p.y <= pl.y && overlapsX(p.x, PLAYER_FOOT_HALF_W, pl, arena.width)) {
+      if (prevY >= pl.y && p.y <= pl.y && overlapsX(p.x, PLAYER_FOOT_HALF_W * body.scale, pl, arena.width)) {
         if (!best || pl.y > best.y) best = pl;
       }
     }

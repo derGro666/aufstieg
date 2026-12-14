@@ -3,6 +3,7 @@ import { Input } from './engine/input';
 import { Sound } from './engine/audio';
 import { startLoop } from './engine/loop';
 import { loadSave, writeSave } from './systems/save';
+import { installDark } from './render/dark';
 import { Run } from './screens/run';
 import { Title } from './screens/title';
 import { Workshop } from './screens/workshop';
@@ -15,6 +16,7 @@ const view = new View(canvas);
 const input = new Input(view, canvas);
 const sound = new Sound();
 const save = loadSave();
+installDark(ctx, () => save.eggs.dark);
 sound.enabled = save.settings.sound;
 input.onFirstTouch = () => sound.unlock();
 

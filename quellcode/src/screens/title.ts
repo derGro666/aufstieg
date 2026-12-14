@@ -5,6 +5,7 @@ import { charState } from '../systems/progression';
 import { drawBackground, drawCharacter, drawCoin, drawHeart } from '../render/shapes';
 import { text, drawButton, hitButton, roundRect, wrapLines, type Button } from '../engine/ui';
 import { todayString } from './run';
+import { stepSize, sizeStage, sizeScale, konamiHit, UNLOCK_TAPS, TITLE_TAPS, COIN_TAPS } from '../systems/eggs';
 import type { App, Screen } from './app';
 
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -18,6 +19,15 @@ export class Title implements Screen {
   private slide = 0;
   private hop = 0;
   private startSection = 0;
+  // Easter Eggs
+  private charTaps = 0;
+  private titleTaps = 0;
+  private coinTaps = 0;
+  private salto = 0;
+  private keyBuf: string[] = [];
+  private msg: { text: string; t: number } | null = null;
+  private rain: { x: number; y: number; vy: number; s: number }[] = [];
+  private layout = { cy: 400, H: 960, hy: 0 };
 
   constructor(private readonly app: App) {
     this.idx = Math.max(0, CHARACTERS.findIndex(c => c.id === app.save.char));
@@ -26,6 +36,18 @@ export class Title implements Screen {
   private choose(d: number): void {
     this.idx = (this.idx + d + CHARACTERS.length) % CHARACTERS.length;
     this.slide = d * 1;
+    this.charTaps = 0;
+    this.salto = 0;
+    // Easter Egg: Runden nach rechts machen die Figur größer, nach links wieder kleiner
+    const eggs = this.app.save.eggs;
+    const before = sizeStage(eggs.steps, CHARACTERS.length);
+    eggs.steps = stepSize(eggs.steps, d, CHARACTERS.length);
+    const after = sizeStage(eggs.steps, CHARACTERS.length);
+    if (after !== before) {
+      this.say(after > before ? `Größer! Stufe ${after}/5` : (after ? `Kleiner … Stufe ${after}/5` : 'Wieder normal groß'));
+      this.app.sound.play(after > before ? 'spring' : 'hit');
+    }
+    this.app.persist();
     const c = CHARACTERS[this.idx];
     if (this.app.save.chars.includes(c.id)) { this.app.save.char = c.id as CharId; this.app.persist(); }
     this.app.sound.play('click');
@@ -35,7 +57,13 @@ export class Title implements Screen {
     this.time += dt;
     this.hop += dt;
     this.slide *= Math.pow(0.001, dt);
+    this.salto = Math.max(0, this.salto - dt * 2.2);
+    if (this.msg) { this.msg.t -= dt; if (this.msg.t <= 0) this.msg = null; }
+    for (const r of this.rain) { r.vy += 900 * dt; r.y += r.vy * dt; }
+    this.rain = this.rain.filter(r => r.y < this.layout.H + 40);
     for (const k of this.app.input.consumeKeys()) {
+      this.keyBuf.push(k); if (this.keyBuf.length > 12) this.keyBuf.shift();
+      if (konamiHit(this.keyBuf)) { this.keyBuf = []; this.toggleDark(); }
       if (k === 'ArrowLeft' || k === 'a') this.choose(-1);
       if (k === 'ArrowRight' || k === 'd') this.choose(1);
       if (k === 'Enter' || k === ' ') this.start(false);
@@ -44,6 +72,51 @@ export class Title implements Screen {
     for (const t of this.app.input.consumeTaps()) {
       const b = hitButton(this.buttons, t.x, t.y);
       if (b) { this.app.sound.play('click'); b.action(); this.app.input.releaseAll(); break; }
+      this.eggTap(t.x, t.y);
+    }
+  }
+
+  private say(text: string): void { this.msg = { text, t: 2.2 }; }
+
+  private toggleDark(): void {
+    const e = this.app.save.eggs;
+    e.dark = !e.dark;
+    this.app.persist();
+    this.app.sound.play('perk');
+    this.say(e.dark ? 'Dark Mode an' : 'Dark Mode aus');
+  }
+
+  /** Easter Eggs per Tippen: Figur (Salto, 10× schaltet frei), Titel (7× Dark Mode), Münzen (5× Münzregen). */
+  private eggTap(x: number, y: number): void {
+    const { cy, H } = this.layout;
+    const sc = sizeScale(sizeStage(this.app.save.eggs.steps, CHARACTERS.length));
+    if (Math.abs(x - FIELD_W / 2) < 60 * sc + 20 && y > cy - 100 - 90 * sc && y < cy + 20) {
+      this.salto = 1;
+      this.charTaps++;
+      this.app.sound.play('jump', Math.min(1, this.charTaps / UNLOCK_TAPS));
+      const c = CHARACTERS[this.idx];
+      if (this.charTaps === UNLOCK_TAPS) {
+        if (!this.app.save.chars.includes(c.id)) {
+          this.app.save.chars.push(c.id);
+          this.app.save.char = c.id;
+          this.app.persist();
+          this.app.sound.play('perk');
+          this.say(`${c.name} freigeschaltet!`);
+        } else this.say('Hihi, das kitzelt!');
+      }
+      return;
+    }
+    if (Math.abs(x - FIELD_W / 2) < 200 && Math.abs(y - (H * 0.12 + 20)) < 40) {
+      if (++this.titleTaps >= TITLE_TAPS) { this.titleTaps = 0; this.toggleDark(); }
+      return;
+    }
+    if (x < 170 && y < 64) {
+      if (++this.coinTaps >= COIN_TAPS) {
+        this.coinTaps = 0;
+        this.app.sound.play('coin');
+        this.say('Münzregen! (nur zum Anschauen)');
+        for (let i = 0; i < 40; i++) this.rain.push({ x: 20 + Math.random() * (FIELD_W - 40), y: -20 - Math.random() * 500, vy: Math.random() * 200, s: Math.random() * 6 });
+      }
     }
   }
 
@@ -82,13 +155,22 @@ export class Title implements Screen {
     const st = charState(save, c);
     const cy = H * 0.42;
     const jumpT = (this.hop % 1.0) / 1.0;
-    const hy = 4 * jumpT * (1 - jumpT) * 90;
+    const hy = 4 * jumpT * (1 - jumpT) * 90 + Math.sin(this.salto * Math.PI) * 60;
+    const stage = sizeStage(save.eggs.steps, CHARACTERS.length);
+    const sc = sizeScale(stage);
+    this.layout = { cy, H, hy };
     const vy = (1 - 2 * jumpT) * 600;
     ctx.fillStyle = COLOR_INK;
     roundRect(ctx, FIELD_W / 2 - 70, cy, 140, 16, 8); ctx.fill();
     ctx.save();
     if (st !== 'owned') ctx.globalAlpha = 0.45;
-    drawCharacter(ctx, c.id, FIELD_W / 2 + this.slide * -140, cy - hy, { vx: 0, vy, squash: jumpT < 0.08 ? 1 - jumpT * 12 : 0, color: save.color, scale: 1.9 });
+    const chX = FIELD_W / 2 + this.slide * -140;
+    if (this.salto > 0) {
+      // Salto um die Körpermitte
+      const mid = cy - hy - 22 * 1.9 * sc;
+      ctx.translate(chX, mid); ctx.rotate((1 - this.salto) * Math.PI * 2); ctx.translate(-chX, -mid);
+    }
+    drawCharacter(ctx, c.id, chX, cy - hy, { vx: 0, vy, squash: jumpT < 0.08 ? 1 - jumpT * 12 : 0, color: save.color, scale: 1.9 * sc });
     ctx.restore();
     if (c.weapon === 'drones') for (let i = 0; i < 2; i++) {
       const a = this.time * 2.6 + i * Math.PI;
@@ -122,6 +204,7 @@ export class Title implements Screen {
       ctx.beginPath(); ctx.arc(FIELD_W / 2 + (i - 2) * 22, cy + 28, i === this.idx ? 6 : 4.5, 0, Math.PI * 2); ctx.fill();
       void q;
     });
+    if (stage > 0) text(ctx, `Größe ${stage}/5`, FIELD_W / 2 + 90, cy + 29, 13, COLOR_INK, 'left', 600);
 
     // Knöpfe
     const bw = 360, bx = (FIELD_W - bw) / 2;
@@ -160,6 +243,16 @@ export class Title implements Screen {
       text(ctx, 'Tipp: Teilen → „Zum Home-Bildschirm“', FIELD_W / 2, hb.y + 26, 18, '#FFFFFF', 'center', 600);
       text(ctx, 'für Vollbild. Tippen zum Schließen.', FIELD_W / 2, hb.y + 52, 16, '#FFFFFF', 'center', 500);
       this.buttons.push(hb);
+    }
+    // Easter Eggs: Münzregen (nur Optik) und Meldung
+    for (const r of this.rain) drawCoin(ctx, r.x, r.y, this.time + r.s, 11);
+    if (this.msg) {
+      ctx.globalAlpha = Math.min(1, this.msg.t * 2);
+      ctx.fillStyle = COLOR_INK;
+      const my = Math.max(y + 10, H * 0.66) - 52;
+      roundRect(ctx, FIELD_W / 2 - 180, my, 360, 40, 20); ctx.fill();
+      text(ctx, this.msg.text, FIELD_W / 2, my + 21, 18, '#FFFFFF', 'center', 700);
+      ctx.globalAlpha = 1;
     }
     void HUD_H;
     ctx.restore();
