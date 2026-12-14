@@ -28,8 +28,8 @@ export interface SaveData {
   challenges: string[];
   daily: { date: string; best: number };
   runs: number;
-  /** Easter Eggs: Schritte nach rechts in der Auswahl (Größe), Dark Mode. */
-  eggs: { steps: number; dark: boolean };
+  /** Easter Eggs: Schritte nach rechts in der Auswahl (Größe), Dark Mode, per Test-Cheat nur vorübergehend freigeschaltete Charaktere. */
+  eggs: { steps: number; dark: boolean; temp: CharId[] };
 }
 
 export function defaultSave(): SaveData {
@@ -38,7 +38,7 @@ export function defaultSave(): SaveData {
     color: DEFAULT_COLOR, colors: [DEFAULT_COLOR], maxBoss: 0, maxSection: 1, summit: false,
     settings: { sound: true, vibration: true, shake: true, test: false },
     hints: { steer: false, boss: false, ios: false, seen: [] }, bossStats: {}, challenges: [], daily: { date: '', best: 0 }, runs: 0,
-    eggs: { steps: 0, dark: false },
+    eggs: { steps: 0, dark: false, temp: [] },
   };
 }
 
@@ -55,7 +55,7 @@ export function migrate(raw: unknown, legacy: { best?: string | null; steered?: 
     d.daily = { ...defaultSave().daily, ...(r.daily ?? {}) };
     d.upgrades = { ...(r.upgrades ?? {}) };
     const e = (r.eggs ?? {}) as Partial<SaveData['eggs']>;
-    d.eggs = { steps: Number(e.steps) || 0, dark: e.dark === true };
+    d.eggs = { steps: Number(e.steps) || 0, dark: e.dark === true, temp: Array.isArray(e.temp) ? e.temp : [] };
     if (!Array.isArray(d.chars) || !d.chars.includes('pip')) d.chars = ['pip', ...(Array.isArray(d.chars) ? d.chars : [])];
     if (!Array.isArray(d.colors) || !d.colors.length) d.colors = [DEFAULT_COLOR];
   } else {
@@ -85,4 +85,19 @@ export function loadSave(): SaveData {
 
 export function writeSave(d: SaveData): void {
   try { storage()?.setItem(KEY, JSON.stringify(d)); } catch { /* privater Modus: Stand nur für diese Sitzung */ }
+}
+
+/** Nimmt per Test-Cheat freigeschaltete Charaktere wieder weg (nach einer Runde und beim Laden). */
+export function revertTempChars(d: SaveData): boolean {
+  if (!d.eggs.temp.length) return false;
+  d.chars = d.chars.filter(c => c === 'pip' || !d.eggs.temp.includes(c));
+  if (!d.chars.includes(d.char)) d.char = 'pip';
+  d.eggs.temp = [];
+  return true;
+}
+
+/** Spielstart: Testmodus ist immer aus (und sein Knopf versteckt), Cheat-Freischaltungen verfallen. */
+export function onLaunch(d: SaveData): void {
+  d.settings.test = false;
+  revertTempChars(d);
 }
