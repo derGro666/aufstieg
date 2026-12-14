@@ -1,0 +1,85 @@
+import { FIELD_W, HUD_H } from '../config/constants';
+import { zoneFor, steerFrom, type Zone } from './zones';
+import type { View } from './view';
+import type { Steer } from '../systems/physics';
+
+export interface Tap { x: number; y: number; }
+export type Swipe = -1 | 1;
+
+interface Ptr { zone: Zone | null; sx: number; sy: number; t: number; }
+
+/** Verfolgt jeden Finger einzeln plus Tastatur. */
+export class Input {
+  private pointers = new Map<number, Ptr>();
+  private keys = new Set<string>();
+  private taps: Tap[] = [];
+  private swipes: Swipe[] = [];
+  private keyPresses: string[] = [];
+  onFirstTouch: (() => void) | null = null;
+
+  constructor(private readonly view: View, el: HTMLElement) {
+    const opts = { passive: false } as const;
+    el.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      this.onFirstTouch?.();
+      try { el.setPointerCapture?.(e.pointerId); } catch { /* egal */ }
+      const f = this.view.toField(e.clientX, e.clientY);
+      this.taps.push(f);
+      this.pointers.set(e.pointerId, { zone: this.zoneAt(f.x, f.y), sx: f.x, sy: f.y, t: performance.now() });
+    }, opts);
+    el.addEventListener('pointermove', e => {
+      const p = this.pointers.get(e.pointerId);
+      if (!p) return;
+      const f = this.view.toField(e.clientX, e.clientY);
+      if (p.zone !== null) p.zone = this.zoneAt(f.x, f.y);
+    }, opts);
+    const up = (e: PointerEvent) => {
+      const p = this.pointers.get(e.pointerId);
+      if (p && e.type === 'pointerup') {
+        const f = this.view.toField(e.clientX, e.clientY);
+        const dx = f.x - p.sx, dy = f.y - p.sy;
+        if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && performance.now() - p.t < 600) this.swipes.push(dx < 0 ? 1 : -1);
+      }
+      this.pointers.delete(e.pointerId);
+    };
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('lostpointercapture', up);
+    el.addEventListener('contextmenu', e => e.preventDefault());
+
+    window.addEventListener('keydown', e => {
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'F1'].includes(e.key)) e.preventDefault();
+      this.onFirstTouch?.();
+      if (!e.repeat) this.keyPresses.push(e.key);
+      this.keys.add(e.key.toLowerCase());
+    });
+    window.addEventListener('keyup', e => this.keys.delete(e.key.toLowerCase()));
+    window.addEventListener('blur', () => { this.keys.clear(); this.pointers.clear(); });
+  }
+
+  private zoneAt(x: number, y: number): Zone | null {
+    if (y < HUD_H) return null;
+    return zoneFor(Math.min(0.9999, Math.max(0, x / FIELD_W)));
+  }
+
+  private zones(): Zone[] {
+    const zones: Zone[] = [];
+    for (const p of this.pointers.values()) if (p.zone) zones.push(p.zone);
+    if (this.keys.has('a') || this.keys.has('arrowleft')) zones.push('left');
+    if (this.keys.has('d') || this.keys.has('arrowright')) zones.push('right');
+    if (this.keys.has('w') || this.keys.has('arrowup') || this.keys.has(' ')) zones.push('mid');
+    return zones;
+  }
+
+  steer(): Steer { return steerFrom(this.zones()); }
+  /** Irgendeine Zone oder Taste gehalten (Bosskampf: springen). */
+  held(): boolean { return this.zones().length > 0; }
+  isTouching(): boolean { return this.pointers.size > 0; }
+
+  /** Verwirft gehaltene Finger (z. B. nach einem Menü-Tipp), bis sie neu aufsetzen. */
+  releaseAll(): void { for (const p of this.pointers.values()) p.zone = null; }
+
+  consumeTaps(): Tap[] { const t = this.taps; this.taps = []; return t; }
+  consumeSwipes(): Swipe[] { const s = this.swipes; this.swipes = []; return s; }
+  consumeKeys(): string[] { const k = this.keyPresses; this.keyPresses = []; return k; }
+}

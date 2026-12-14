@@ -1,0 +1,41 @@
+import { View } from './engine/view';
+import { Input } from './engine/input';
+import { Sound } from './engine/audio';
+import { startLoop } from './engine/loop';
+import { loadSave, writeSave } from './systems/save';
+import { Run } from './screens/run';
+import { Title } from './screens/title';
+import { Workshop } from './screens/workshop';
+import { SettingsScreen } from './screens/settings';
+import type { App, RunOptions, Screen } from './screens/app';
+
+const canvas = document.getElementById('game') as HTMLCanvasElement;
+const ctx = canvas.getContext('2d', { alpha: false })!;
+const view = new View(canvas);
+const input = new Input(view, canvas);
+const sound = new Sound();
+const save = loadSave();
+sound.enabled = save.settings.sound;
+input.onFirstTouch = () => sound.unlock();
+
+let screen: Screen;
+const app: App = {
+  view, input, sound, save,
+  persist: () => writeSave(save),
+  setScreen: s => { screen = s; input.consumeTaps(); input.consumeKeys(); input.consumeSwipes(); input.releaseAll(); },
+  toTitle: () => app.setScreen(new Title(app)),
+  toWorkshop: (back, tab?: 'upgrades' | 'chars') => app.setScreen(new Workshop(app, back, tab)),
+  toSettings: back => app.setScreen(new SettingsScreen(app, back)),
+  startRun: (opts: RunOptions) => app.setScreen(new Run(app, opts)),
+};
+screen = new Title(app);
+
+// Pause bei Fokusverlust
+document.addEventListener('visibilitychange', () => { if (document.hidden) screen.pause?.(); });
+window.addEventListener('blur', () => screen.pause?.());
+
+startLoop(dt => screen.update(dt), (alpha, frameDt) => screen.render(ctx, alpha, frameDt));
+
+// Nur für automatische Tests: ?test macht das Spiel von außen erreichbar.
+if (location.search.includes('test')) (window as unknown as { __app: App; __screen: () => Screen }).__app = app;
+if (location.search.includes('test')) (window as unknown as { __screen: () => Screen }).__screen = () => screen;
