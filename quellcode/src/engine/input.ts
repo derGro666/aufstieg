@@ -47,13 +47,37 @@ export class Input {
     el.addEventListener('lostpointercapture', up);
     el.addEventListener('contextmenu', e => e.preventDefault());
 
-    window.addEventListener('keydown', e => {
-      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'F1'].includes(e.key)) e.preventDefault();
+    // Tastatur: Tasten nach Bedeutung UND nach Position (code) erkennen, damit jedes Layout geht.
+    const name = (e: KeyboardEvent): string => {
+      switch (e.code) {
+        case 'ArrowLeft': return 'arrowleft';
+        case 'ArrowRight': return 'arrowright';
+        case 'ArrowUp': return 'arrowup';
+        case 'ArrowDown': return 'arrowdown';
+        case 'Space': return ' ';
+        case 'KeyA': return 'a';
+        case 'KeyD': return 'd';
+        case 'KeyW': return 'w';
+        default: return e.key.toLowerCase();
+      }
+    };
+    const down = (e: KeyboardEvent): void => {
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'F1'].includes(e.key) || e.code === 'Space') e.preventDefault();
       this.onFirstTouch?.();
+      const n = name(e);
       if (!e.repeat) this.keyPresses.push(e.key);
-      this.keys.add(e.key.toLowerCase());
-    });
-    window.addEventListener('keyup', e => this.keys.delete(e.key.toLowerCase()));
+      this.keys.add(n);
+    };
+    const upKey = (e: KeyboardEvent): void => { this.keys.delete(name(e)); this.keys.delete(e.key.toLowerCase()); };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', upKey);
+    // Fokus holen (Artifact liegt in einem iframe: ohne Fokus kommen keine Tasten an)
+    el.tabIndex = 0;
+    const focus = (): void => { try { window.focus(); el.focus({ preventScroll: true }); } catch { /* egal */ } };
+    focus();
+    el.addEventListener('pointerdown', focus);
+    el.addEventListener('pointerenter', focus);
+    el.addEventListener('mouseenter', focus);
     window.addEventListener('blur', () => { this.keys.clear(); this.pointers.clear(); });
   }
 
