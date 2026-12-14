@@ -1,3 +1,4 @@
+import { body } from './eggs';
 import {
   FIELD_W, ENEMY_BASE_HP, ENEMY_BULLET_SPEED, SHOOTER_INTERVAL, PLAYER_H, PLAYER_HIT_HALF_W,
 } from '../config/constants';
@@ -56,8 +57,9 @@ export type Contact = 'none' | 'stomp' | 'hurt';
 /** Berührung Figur–Gegner. Draufspringen gilt, wenn die Figur fällt und die Füße über der Gegnermitte waren. */
 export function contact(e: Enemy, px: number, py: number, prevPy: number, vy: number): Contact {
   const dx = wrapDelta(px, e.x);
-  const cy = Math.max(py, Math.min(py + PLAYER_H, e.y));
-  const cx = Math.max(-PLAYER_HIT_HALF_W, Math.min(PLAYER_HIT_HALF_W, dx));
+  const hw = PLAYER_HIT_HALF_W * body.scale;
+  const cy = Math.max(py, Math.min(py + PLAYER_H * body.scale, e.y));
+  const cx = Math.max(-hw, Math.min(hw, dx));
   if ((dx - cx) ** 2 + (e.y - cy) ** 2 >= (e.r + 2) ** 2) return 'none';
   if (e.type !== 'stachel' && vy < 0 && prevPy >= e.y + e.r * 0.2) return 'stomp';
   return 'hurt';

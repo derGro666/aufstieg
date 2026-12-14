@@ -28,6 +28,8 @@ export interface SaveData {
   challenges: string[];
   daily: { date: string; best: number };
   runs: number;
+  /** Easter Eggs: Schritte nach rechts in der Auswahl (Größe), Regenbogenfarbe. */
+  eggs: { steps: number; rainbow: boolean };
 }
 
 export function defaultSave(): SaveData {
@@ -36,6 +38,7 @@ export function defaultSave(): SaveData {
     color: DEFAULT_COLOR, colors: [DEFAULT_COLOR], maxBoss: 0, maxSection: 1, summit: false,
     settings: { sound: true, vibration: true, shake: true, test: false },
     hints: { steer: false, boss: false, ios: false, seen: [] }, bossStats: {}, challenges: [], daily: { date: '', best: 0 }, runs: 0,
+    eggs: { steps: 0, rainbow: false },
   };
 }
 
@@ -51,6 +54,7 @@ export function migrate(raw: unknown, legacy: { best?: string | null; steered?: 
     d.bossStats = r.bossStats && typeof r.bossStats === 'object' ? { ...r.bossStats } : {};
     d.daily = { ...defaultSave().daily, ...(r.daily ?? {}) };
     d.upgrades = { ...(r.upgrades ?? {}) };
+    d.eggs = { ...defaultSave().eggs, ...(r.eggs ?? {}) };
     if (!Array.isArray(d.chars) || !d.chars.includes('pip')) d.chars = ['pip', ...(Array.isArray(d.chars) ? d.chars : [])];
     if (!Array.isArray(d.colors) || !d.colors.length) d.colors = [DEFAULT_COLOR];
   } else {

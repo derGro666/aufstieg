@@ -34,6 +34,8 @@ import {
   drawSpring, blinkVisible, WV, drawArenaPlat, setWorldView, drawMarks, drawArenaEdges,
 } from '../render/shapes';
 import { Effects } from '../render/effects';
+import { body, sizeStage, sizeScale, rainbow } from '../systems/eggs';
+import { CHARACTERS } from '../data/characters';
 import type { App, RunOptions, Screen } from './app';
 
 type State = 'climb' | 'bossPan' | 'boss' | 'bossWin' | 'perk' | 'dead' | 'summit' | 'paused';
@@ -66,6 +68,7 @@ export class Run implements Screen {
   private prevX = 0; private prevY = 0; private prevPy = 0;
   camY = 0; private prevCamY = 0;
   private maxY = 0;
+  private egg42 = false;
   private time = 0;
   private stateT = 0;
   private hitstop = 0;
@@ -153,6 +156,8 @@ export class Run implements Screen {
   private copyNote = '';
 
   constructor(private readonly app: App, readonly opts: RunOptions) {
+    // Easter Egg: Größe aus der Charakterauswahl (nur Sprite und Trefferfläche, keine Werte)
+    body.scale = sizeScale(sizeStage(app.save.eggs.steps, CHARACTERS.length));
     const save = app.save;
     this.char = charDef(save.char);
     this.seed = opts.daily ? dailySeed(todayString()) : (Math.random() * 0xffffffff) >>> 0;
@@ -210,6 +215,7 @@ export class Run implements Screen {
   private wd(a: number, b: number): number { return wrapDelta(a, b, this.arena.width); }
   private wx(x: number): number { return wrapIn(x, this.arena); }
   private meters(): number { return Math.floor(this.maxY / UNITS_PER_METER); }
+  private bodyColor(): string { return this.app.save.eggs.rainbow ? rainbow(this.time) : this.app.save.color; }
   private sfx(n: Parameters<App['sound']['play']>[0], p = 0): void { this.app.sound.play(n, p); }
   private buzz(ms: number | number[]): void { vibrate(this.app.save.settings.vibration, ms); }
 
@@ -337,6 +343,12 @@ export class Run implements Screen {
         this.sfx('marker');
         this.fx.text(FIELD_W / 2, mk * MARKER_EVERY + 30, `${(mk * MARKER_EVERY) / UNITS_PER_METER} m`, COLOR_INK, 30);
       }
+      // Easter Egg: bei 42 m ein kurzer Gruß (nur Text und Funken)
+      if (!this.egg42 && this.meters() >= 42) {
+        this.egg42 = true;
+        if (this.meters() < 50) this.fx.text(p.x, p.y + 90, '42 – die Antwort!', '#7B61FF', 22);
+        if (this.meters() < 50) this.fx.burst(p.x, p.y + 30, 12, '#7B61FF', 200, 4);
+      }
     }
     this.level.ensure(this.camY + H + (this.zoom < 1 ? 900 : 400));
     this.level.prune(this.camY - 300);
@@ -366,7 +378,7 @@ export class Run implements Screen {
     this.checkChallenges();
 
     // Tod unter dem unteren Rand (oder Rettungsfeder)
-    if (p.y + PLAYER_H < this.camY) {
+    if (p.y + PLAYER_H * body.scale < this.camY) {
       if (this.stats.rescue && this.rescueUsedIn !== this.level.section) {
         this.rescueUsedIn = this.level.section;
         p.y = this.camY + 10;
@@ -452,7 +464,7 @@ export class Run implements Screen {
 
   private updateCoins(dt: number): void {
     const p = this.player;
-    const pcx = p.x, pcy = p.y + PLAYER_H / 2;
+    const pcx = p.x, pcy = p.y + PLAYER_H * body.scale / 2;
     for (const c of this.level.coins) {
       if (c.taken) continue;
       const dx = wrapDelta(pcx, c.x), dy = c.y - pcy;
@@ -462,7 +474,7 @@ export class Run implements Screen {
         c.x = wrapIn(c.x - dx * k, CLIMB_ARENA);
         c.y -= dy * k;
       }
-      if (Math.abs(dx) < PLAYER_HIT_HALF_W + COIN_R && Math.abs(dy) < PLAYER_H / 2 + COIN_R) {
+      if (Math.abs(dx) < PLAYER_HIT_HALF_W * body.scale + COIN_R && Math.abs(dy) < PLAYER_H * body.scale / 2 + COIN_R) {
         c.taken = true;
         this.coins += this.stats.coinMult;
         this.lastCoinY = p.y;
@@ -501,7 +513,7 @@ export class Run implements Screen {
   private fireWeapons(dt: number, targets: Target[]): void {
     const p = this.player;
     const st = this.stats;
-    const ox = p.x, oy = p.y + PLAYER_H * 0.55;
+    const ox = p.x, oy = p.y + PLAYER_H * body.scale * 0.55;
     if (this.char.weapon === 'drones') {
       this.drones.forEach((d, i) => {
         d.a += dt * 2.6;
@@ -1230,13 +1242,13 @@ export class Run implements Screen {
           const x = px + o;
           if (x + 40 < vr.left || x - 40 > vr.right) continue;
           drawCharacter(ctx, this.char.id, x, footY, {
-            vx: p.vx, vy: p.grounded ? 0 : p.vy, squash: this.squash, color: this.app.save.color,
+            vx: p.vx, vy: p.grounded ? 0 : p.vy, squash: this.squash, color: this.bodyColor(), scale: body.scale,
             focus: this.focusActive() ? 1 : 0, blink: Math.sin(this.time * 0.9) > 0.985,
           });
         }
         if (this.shieldReady) {
           ctx.strokeStyle = '#7FC8F8'; ctx.lineWidth = 3; ctx.globalAlpha = 0.7;
-          ctx.beginPath(); ctx.arc(px, footY - 22, 34, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+          ctx.beginPath(); ctx.arc(px, footY - 22 * body.scale, 34 * body.scale, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
         }
       }
       for (const d of this.drones) {
@@ -1499,7 +1511,7 @@ export class Run implements Screen {
     this.overlay(ctx, 0.85);
     text(ctx, 'Gipfel erreicht!', FIELD_W / 2, H * 0.2, 44, '#FFFFFF');
     text(ctx, `${this.meters()} m`, FIELD_W / 2, H * 0.28, 34, '#FFC233');
-    drawCharacter(ctx, this.char.id, FIELD_W / 2, H * 0.44, { vx: 0, vy: 300 * Math.sin(this.time * 4), squash: 0, color: '#FFD23F', scale: 2 });
+    drawCharacter(ctx, this.char.id, FIELD_W / 2, H * 0.44, { vx: 0, vy: 300 * Math.sin(this.time * 4), squash: 0, color: this.app.save.eggs.rainbow ? rainbow(this.time) : '#FFD23F', scale: 2 });
     text(ctx, 'Belohnung: Farbe Gipfelgold und 500 Münzen', FIELD_W / 2, H * 0.5, 19, '#FFFFFF', 'center', 600);
     text(ctx, 'Der Endlosmodus ist frei: Bosse kehren stärker zurück.', FIELD_W / 2, H * 0.54, 17, '#FFFFFF', 'center', 500);
     const bw = 340, x = (FIELD_W - bw) / 2;
