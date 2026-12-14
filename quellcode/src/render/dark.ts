@@ -40,6 +40,8 @@ export const NEON_CYAN = 185;
 /** Umrisse (strokeStyle) der Tinte werden pink, Flächen cyan: zweifarbiger Rave-Look. */
 export const NEON_PINK = 312;
 const BG_HUE = 265;
+/** Kein Tiefschwarz: AMOLED-Displays (z. B. A54) schalten fast schwarze Pixel träge an und ziehen Schlieren, das wirkt wie Ruckeln. */
+const BG_MIN_L = 10;
 
 /**
  * Neon-Farbschema: Hintergründe fast schwarz-violett, Tinte (Plattformen, Schrift, Umrisse) neon-cyan,
@@ -56,9 +58,9 @@ export function neon(c: string): Neon {
     const [h, s, l] = toHsl(p[0], p[1], p[2]);
     const a = p[3];
     const hsla = (hh: number, ss: number, ll: number) => `hsla(${hh.toFixed(1)}, ${ss.toFixed(1)}%, ${ll.toFixed(1)}%, ${a})`;
-    if (l > 0.85) res = { c: hsla(BG_HUE, 35, 4 + (1 - l) * 40), glow: false };
+    if (l > 0.85) res = { c: hsla(BG_HUE, 30, BG_MIN_L + (1 - l) * 40), glow: false };
     else if (s < 0.35) {
-      if (l < 0.5) res = a < 0.95 ? { c: hsla(BG_HUE, 40, 6), glow: false } : { c: hsla(NEON_CYAN, 100, 60), glow: true, ink: hsla(NEON_PINK, 100, 62) };
+      if (l < 0.5) res = a < 0.95 ? { c: hsla(BG_HUE, 40, 8), glow: false } : { c: hsla(NEON_CYAN, 100, 60), glow: true, ink: hsla(NEON_PINK, 100, 62) };
       else res = { c: hsla(NEON_CYAN, 45, 32), glow: false };
     } else {
       const dangerHue = h < 30 || h >= 340;
@@ -66,6 +68,7 @@ export function neon(c: string): Neon {
       res = { c: hsla(hh, 100, 58), glow: true };
     }
   }
+  if (cache.size > 1500) { cache.clear(); outputs.clear(); } // dynamische rgba-Werte (z. B. Schatten) nicht endlos sammeln
   cache.set(c, res);
   outputs.add(res.c);
   if (res.ink) outputs.add(res.ink);
@@ -75,15 +78,20 @@ export function neon(c: string): Neon {
 /** Nur die Farbe (für Tests und einfache Aufrufer). */
 export function darkColor(c: string): string { return neon(c).c; }
 
-export const GLOW_BLUR = 10;
-
-/** Hängt die Umrechnung an fillStyle/strokeStyle des Kontexts; wirkt nur, solange isOn() wahr ist. Neonfarben leuchten (shadowBlur). */
+/**
+ * Hängt die Umrechnung an fillStyle/strokeStyle des Kontexts; wirkt nur, solange isOn() wahr ist.
+ * Leuchten ohne shadowBlur (auf Handys sehr teuer): Neonformen bekommen vorher einen breiten,
+ * halbtransparenten Rand in ihrer Farbe (ein zusätzlicher einfacher Strich statt Weichzeichnen).
+ */
 export function installDark(ctx: CanvasRenderingContext2D, isOn: () => boolean): void {
-  const proto = Object.getPrototypeOf(ctx) as object;
-  for (const prop of ['fillStyle', 'strokeStyle'] as const) {
-    const d = Object.getOwnPropertyDescriptor(proto, prop);
-    if (!d?.set || !d.get) continue;
-    const { get, set } = d;
+  const proto = CanvasRenderingContext2D.prototype;
+  const fillD = Object.getOwnPropertyDescriptor(proto, 'fillStyle');
+  const strokeD = Object.getOwnPropertyDescriptor(proto, 'strokeStyle');
+  if (!fillD?.get || !fillD.set || !strokeD?.get || !strokeD.set) return;
+  const glowSer = new Set<string>(); // leuchtende Farben so, wie der Canvas sie zurückgibt
+  const serOf = new Map<string, string>();
+  const hook = (prop: 'fillStyle' | 'strokeStyle', d: PropertyDescriptor) => {
+    const get = d.get!, set = d.set!;
     Object.defineProperty(ctx, prop, {
       configurable: true,
       get() { return get.call(this); },
@@ -92,13 +100,45 @@ export function installDark(ctx: CanvasRenderingContext2D, isOn: () => boolean):
           const n = neon(v);
           const col = prop === 'strokeStyle' && n.ink ? n.ink : n.c;
           set.call(this, col);
-          ctx.shadowColor = col;
-          ctx.shadowBlur = n.glow ? GLOW_BLUR : 0;
-        } else {
-          set.call(this, v);
-          if (ctx.shadowBlur) ctx.shadowBlur = 0;
-        }
+          if (n.glow && !serOf.has(col)) {
+            // Rückgabeform des Canvas einmal merken (nicht bei jedem Setzen auslesen)
+            const ser = get.call(this) as string;
+            serOf.set(col, ser); glowSer.add(ser);
+          }
+        } else set.call(this, v);
       },
     });
-  }
+  };
+  hook('fillStyle', fillD); hook('strokeStyle', strokeD);
+  const getFill = fillD.get, getStroke = strokeD.get, setStroke = strokeD.set;
+  const glows = (getter: () => unknown): string | null => {
+    if (!isOn()) return null;
+    const c = getter.call(ctx);
+    return typeof c === 'string' && glowSer.has(c) ? c : null;
+  };
+  const halo = (col: string, width: number, draw: () => void) => {
+    const a = ctx.globalAlpha, w = ctx.lineWidth, j = ctx.lineJoin, st = getStroke.call(ctx);
+    ctx.globalAlpha = a * 0.28;
+    ctx.lineJoin = 'round';
+    setStroke.call(ctx, col);
+    ctx.lineWidth = width;
+    draw();
+    ctx.globalAlpha = a; ctx.lineWidth = w; ctx.lineJoin = j; setStroke.call(ctx, st);
+  };
+  const fill = proto.fill, stroke = proto.stroke, fillText = proto.fillText, strokeText = proto.strokeText;
+  ctx.fill = function (this: CanvasRenderingContext2D, ...args: unknown[]) {
+    const c = glows(getFill);
+    if (c) halo(c, 8, () => (stroke as (...x: unknown[]) => void).apply(ctx, args.filter(x => typeof x !== 'string')));
+    (fill as (...x: unknown[]) => void).apply(ctx, args);
+  } as CanvasRenderingContext2D['fill'];
+  ctx.stroke = function (this: CanvasRenderingContext2D, ...args: unknown[]) {
+    const c = glows(getStroke);
+    if (c) halo(c, ctx.lineWidth + 7, () => (stroke as (...x: unknown[]) => void).apply(ctx, args));
+    (stroke as (...x: unknown[]) => void).apply(ctx, args);
+  } as CanvasRenderingContext2D['stroke'];
+  ctx.fillText = function (this: CanvasRenderingContext2D, t: string, x: number, y: number, mw?: number) {
+    const c = glows(getFill);
+    if (c) halo(c, 6, () => (mw === undefined ? strokeText.call(ctx, t, x, y) : strokeText.call(ctx, t, x, y, mw)));
+    if (mw === undefined) fillText.call(ctx, t, x, y); else fillText.call(ctx, t, x, y, mw);
+  };
 }
