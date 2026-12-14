@@ -34,6 +34,7 @@ import {
   drawSpring, blinkVisible, WV, drawArenaPlat, setWorldView, drawMarks, drawArenaEdges,
 } from '../render/shapes';
 import { Effects } from '../render/effects';
+import { chestTouch } from '../systems/chest';
 import { body, sizeStage, sizeScale, rainbow } from '../systems/eggs';
 import { CHARACTERS } from '../data/characters';
 import type { App, RunOptions, Screen } from './app';
@@ -69,6 +70,7 @@ export class Run implements Screen {
   camY = 0; private prevCamY = 0;
   private maxY = 0;
   private egg42 = false;
+  private chestPending = false;
   private time = 0;
   private stateT = 0;
   private hitstop = 0;
@@ -373,6 +375,7 @@ export class Run implements Screen {
 
     this.updateHazards(dt, this.camY - 100, this.camY + H, false);
     this.updateCoins(dt);
+    this.touchChests();
     this.fireWeapons(dt, this.climbTargets());
     this.updateShots(dt);
     this.checkChallenges();
@@ -400,7 +403,7 @@ export class Run implements Screen {
       this.startBoss(pl);
       return;
     }
-    if (pl.chest) this.openChest(pl);
+    if (this.chestPending) { this.chestPending = false; this.openPerks('chest', 'Truhe geöffnet', () => { this.state = 'climb'; }); }
     if (pl.kind === 'fragile') {
       pl.solid = false;
       pl.broken = 0.0001;
@@ -484,14 +487,25 @@ export class Run implements Screen {
     }
   }
 
-  /** Truhe öffnet sich beim Landen auf ihrer Plattform, egal wo man aufkommt. */
-  private openChest(pl: Platform): void {
+  /** Truhe wird bei Berührung eingesammelt (auch von unten oder seitlich); die Perk-Wahl öffnet bei der nächsten Landung. */
+  private touchChests(): void {
+    const p = this.player;
+    const hw = PLAYER_HIT_HALF_W * body.scale, ph = PLAYER_H * body.scale;
+    for (const pl of this.level.platforms) {
+      if (!pl.chest) continue;
+      const cx = pl.x + pl.w / 2;
+      if (chestTouch(p.x, p.y, hw, ph, cx, pl.y)) this.takeChest(pl);
+    }
+  }
+
+  private takeChest(pl: Platform): void {
     pl.chest = false;
+    this.chestPending = true;
     const cx = pl.x + pl.w / 2;
     this.sfx('chest');
     this.buzz(30);
     this.fx.burst(cx, pl.y + 20, 20, COLOR_COIN, 260);
-    this.openPerks('chest', 'Truhe geöffnet', () => { this.state = 'climb'; });
+    this.fx.text(cx, pl.y + 60, 'Truhe!', '#B07D00', 20);
   }
 
   private climbTargets(): Target[] {

@@ -6,7 +6,16 @@ import type { Steer } from '../systems/physics';
 export interface Tap { x: number; y: number; }
 export type Swipe = -1 | 1;
 
-interface Ptr { zone: Zone | null; sx: number; sy: number; t: number; }
+interface Ptr { zone: Zone | null; sx: number; sy: number; t: number; mouse?: boolean; }
+
+/** Maustasten (PointerEvent.buttons) → Lenkzone: 1 links, 2 rechts, beide → Mitte. */
+export function mouseZone(buttons: number): Zone | null {
+  const l = (buttons & 1) !== 0, r = (buttons & 2) !== 0;
+  if (l && r) return 'mid';
+  if (l) return 'left';
+  if (r) return 'right';
+  return null;
+}
 
 /** Verfolgt jeden Finger einzeln plus Tastatur. */
 export class Input {
@@ -24,12 +33,16 @@ export class Input {
       this.onFirstTouch?.();
       try { el.setPointerCapture?.(e.pointerId); } catch { /* egal */ }
       const f = this.view.toField(e.clientX, e.clientY);
-      this.taps.push(f);
-      this.pointers.set(e.pointerId, { zone: this.zoneAt(f.x, f.y), sx: f.x, sy: f.y, t: performance.now() });
+      const mouse = e.pointerType === 'mouse';
+      if (!mouse || e.button === 0) this.taps.push(f);
+      // Maus: Linksklick lenkt nach links, Rechtsklick nach rechts, beide zusammen senkrecht (egal wo der Zeiger steht)
+      const zone = mouse ? (f.y < HUD_H ? null : mouseZone(e.buttons)) : this.zoneAt(f.x, f.y);
+      this.pointers.set(e.pointerId, { zone, sx: f.x, sy: f.y, t: performance.now(), mouse });
     }, opts);
     el.addEventListener('pointermove', e => {
       const p = this.pointers.get(e.pointerId);
       if (!p) return;
+      if (p.mouse) { if (p.zone !== null) p.zone = mouseZone(e.buttons); return; }
       const f = this.view.toField(e.clientX, e.clientY);
       if (p.zone !== null) p.zone = this.zoneAt(f.x, f.y);
     }, opts);
