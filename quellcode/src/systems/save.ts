@@ -5,7 +5,7 @@ import { DEFAULT_COLOR } from '../data/challenges';
 export const SAVE_VERSION = 1;
 const KEY = 'aufstieg.save';
 
-export interface Settings { sound: boolean; vibration: boolean; shake: boolean; test: boolean; bossZoom?: number; }
+export interface Settings { sound: boolean; vibration: boolean; shake: boolean; test: boolean; bossZoom?: number; /** Nach jeder Runde Sicherung in Cookie + localStorage-Kopie. */ backup: boolean; }
 
 /** Messwerte je Boss (Testmodus-Auswertung): Versuche, Siege, Kampfzeit der Siege, Tode nach Angriff. */
 export interface BossStat { tries: number; wins: number; time: number; deaths: Record<string, number>; }
@@ -30,13 +30,15 @@ export interface SaveData {
   runs: number;
   /** Easter Eggs: Schritte nach rechts in der Auswahl (Größe), Dark Mode, per Test-Cheat nur vorübergehend freigeschaltete Charaktere. */
   eggs: { steps: number; dark: boolean; temp: CharId[] };
+  /** Zeitpunkt des letzten Schreibens (ms), zum Vergleich mit der Cookie-Sicherung. */
+  savedAt?: number;
 }
 
 export function defaultSave(): SaveData {
   return {
     v: SAVE_VERSION, coins: 0, best: 0, upgrades: {}, chars: ['pip'], char: 'pip',
     color: DEFAULT_COLOR, colors: [DEFAULT_COLOR], maxBoss: 0, maxSection: 1, summit: false,
-    settings: { sound: true, vibration: true, shake: true, test: false },
+    settings: { sound: true, vibration: true, shake: true, test: false, backup: true },
     hints: { steer: false, boss: false, ios: false, seen: [] }, bossStats: {}, challenges: [], daily: { date: '', best: 0 }, runs: 0,
     eggs: { steps: 0, dark: false, temp: [] },
   };
@@ -84,6 +86,7 @@ export function loadSave(): SaveData {
 }
 
 export function writeSave(d: SaveData): void {
+  d.savedAt = Date.now();
   try { storage()?.setItem(KEY, JSON.stringify(d)); } catch { /* privater Modus: Stand nur für diese Sitzung */ }
 }
 
