@@ -12,6 +12,9 @@ export const TEST_HOLD_MS = 4000;
 /** Der Testmodus-Knopf ist versteckt, bis man 4 s auf seinen Platz drückt (gilt bis zum nächsten Spielstart). */
 const secret = { visible: false };
 
+/** Eingebettet (z. B. claude.ai-Artifact): dort sind Downloads gesperrt. */
+function inFrame(): boolean { try { return window.self !== window.top; } catch { return true; } }
+
 /** Einstellungen: Ton, Vibration, Bildschirmwackeln, Spielstand sichern, Vollbild, Lokal spielen/Update, Testmodus. */
 export class SettingsScreen implements Screen {
   private buttons: Button[] = [];
@@ -62,6 +65,7 @@ export class SettingsScreen implements Screen {
   /** Online: Spiel als HTML-Datei herunterladen. */
   private async download(): Promise<void> {
     if (this.busy) return;
+    if (inFrame()) { this.note = 'Download nur auf dergro666.github.io/aufstieg'; return; }
     this.busy = true; this.note = 'Lade herunter …';
     try {
       const src = await downloadGame();
