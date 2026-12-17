@@ -3,6 +3,8 @@ import { Input } from './engine/input';
 import { Sound } from './engine/audio';
 import { startLoop } from './engine/loop';
 import { loadSave, writeSave, onLaunch, revertTempChars } from './systems/save';
+import { readBackup, applyIfNewer, writeBackup } from './systems/backup';
+import { rememberBootHtml } from './systems/version';
 import { installDark, setTheme, setLightText } from './render/dark';
 import { Run } from './screens/run';
 import { Title } from './screens/title';
@@ -10,12 +12,15 @@ import { Workshop } from './screens/workshop';
 import { SettingsScreen } from './screens/settings';
 import type { App, RunOptions, Screen } from './screens/app';
 
+rememberBootHtml();
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d', { alpha: false })!;
 const view = new View(canvas);
 const input = new Input(view, canvas);
 const sound = new Sound();
 const save = loadSave();
+// Gesicherter Stand (Cookie/Kopie) gewinnt, wenn er neuer ist als der laufende Speicher
+if (save.settings.backup || !save.savedAt) applyIfNewer(save, readBackup());
 onLaunch(save);
 writeSave(save);
 installDark(ctx, () => save.eggs.dark);
@@ -27,9 +32,11 @@ let screen: Screen;
 const app: App = {
   view, input, sound, save,
   persist: () => writeSave(save),
+  roundEnd: () => { if (save.settings.backup) writeBackup(save); },
   setScreen: s => {
     // Nach einer Runde verfallen per Test-Cheat freigeschaltete Charaktere
     if (screen instanceof Run && !(s instanceof Run) && revertTempChars(save)) writeSave(save);
+    if (screen instanceof Run && s !== screen) app.roundEnd();
     screen = s; input.consumeTaps(); input.consumeKeys(); input.consumeSwipes(); input.releaseAll(); },
   toTitle: () => app.setScreen(new Title(app)),
   toWorkshop: (back, tab?: 'upgrades' | 'chars') => app.setScreen(new Workshop(app, back, tab)),

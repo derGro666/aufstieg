@@ -4,6 +4,7 @@ import { text, drawButton, hitButton, type Button } from '../engine/ui';
 import type { App, Screen } from './app';
 import type { Settings } from '../systems/save';
 import { BOSSES } from '../data/bosses';
+import { APP_VERSION, isLocalCopy, downloadGame, fetchRemoteVersion, isNewer, type RemoteVersion } from '../systems/version';
 
 type BoolKey = Exclude<keyof Settings, 'bossZoom'>;
 
@@ -11,11 +12,17 @@ export const TEST_HOLD_MS = 4000;
 /** Der Testmodus-Knopf ist versteckt, bis man 4 s auf seinen Platz drückt (gilt bis zum nächsten Spielstart). */
 const secret = { visible: false };
 
-/** Einstellungen: Ton, Vibration, Bildschirmwackeln, Vollbild, Testmodus. */
+/** Eingebettet (z. B. claude.ai-Artifact): dort sind Downloads gesperrt. */
+function inFrame(): boolean { try { return window.self !== window.top; } catch { return true; } }
+
+/** Einstellungen: Ton, Vibration, Bildschirmwackeln, Spielstand sichern, Vollbild, Lokal spielen/Update, Testmodus. */
 export class SettingsScreen implements Screen {
   private buttons: Button[] = [];
   private note = '';
-  private slot = { x: 30, y: 510, w: 480, h: 84 };
+  private slot = { x: 30, y: 572, w: 480, h: 80 };
+  private busy = false;
+  private update_: RemoteVersion | null = null;
+  private readonly local = isLocalCopy();
 
   constructor(private readonly app: App, private readonly back: () => void) {}
 
@@ -55,6 +62,31 @@ export class SettingsScreen implements Screen {
     } catch { this.note = 'Vollbild ist hier nicht erlaubt'; }
   }
 
+  /** Online: Spiel als HTML-Datei herunterladen. */
+  private async download(): Promise<void> {
+    if (this.busy) return;
+    if (inFrame()) { this.note = 'Download nur auf dergro666.github.io/aufstieg'; return; }
+    this.busy = true; this.note = 'Lade herunter …';
+    try {
+      const src = await downloadGame();
+      this.note = src === 'remote' ? 'Aufstieg.html gespeichert (Downloads)' : 'Offline: aktuelle Seite gespeichert';
+    } catch { this.note = 'Download ist hier nicht möglich'; }
+    this.busy = false;
+  }
+
+  /** Lokale Version: auf neuere Version prüfen, beim zweiten Tipp herunterladen. */
+  private async checkUpdate(): Promise<void> {
+    if (this.busy) return;
+    if (this.update_) { await this.download(); if (this.note.startsWith('Aufstieg.html')) this.note = 'Neue Datei öffnen, alte kannst du löschen'; return; }
+    this.busy = true; this.note = 'Prüfe …';
+    try {
+      const r = await fetchRemoteVersion();
+      if (isNewer(r)) { this.update_ = r; this.note = `Neue Version ${r!.version} verfügbar`; }
+      else this.note = 'Du hast die neueste Version';
+    } catch { this.note = 'Keine Verbindung, später erneut versuchen'; }
+    this.busy = false;
+  }
+
   /** Testmodus: Messwerte je Boss (Versuche, Siege, Ø Kampfdauer, Tode nach Angriff). */
   private drawBossStats(ctx: CanvasRenderingContext2D, y0: number): void {
     const st = this.app.save.bossStats;
@@ -89,31 +121,36 @@ export class SettingsScreen implements Screen {
       ['sound', 'Ton', 'Kurze Effekte'],
       ['vibration', 'Vibration', 'Nur wo verfügbar (Android)'],
       ['shake', 'Bildschirmwackeln', 'Bei Treffern und Stampfen'],
+      ['backup', 'Spielstand lokal speichern', 'Nach jeder Runde im Browser sichern'],
     ];
-    let y = 120;
+    let y = 112;
     for (const [k, label, sub] of rows) {
-      const b: Button = { x: 30, y, w: FIELD_W - 60, h: 84, label: `${label}: ${s[k] ? 'an' : 'aus'}`, sub, kind: s[k] ? 'primary' : 'secondary', action: () => this.toggle(k) };
+      const b: Button = { x: 30, y, w: FIELD_W - 60, h: 80, label: `${label}: ${s[k] ? 'an' : 'aus'}`, sub, kind: s[k] ? 'primary' : 'secondary', action: () => this.toggle(k) };
       drawButton(ctx, b, '#FFC233');
       this.buttons.push(b);
-      y += 100;
+      y += 92;
     }
-    const fs: Button = { x: 30, y, w: FIELD_W - 60, h: 70, label: 'Vollbild', kind: 'secondary', action: () => this.fullscreen() };
-    drawButton(ctx, fs, COLOR_INK);
-    this.buttons.push(fs);
-    y += 90;
+    const half = (FIELD_W - 76) / 2;
+    const fs: Button = { x: 30, y, w: half, h: 66, label: 'Vollbild', kind: 'secondary', action: () => this.fullscreen() };
+    const dl: Button = this.local
+      ? { x: 46 + half, y, w: half, h: 66, label: this.update_ ? 'Update laden' : 'Update', sub: this.update_ ? this.update_.version.split(' ')[0] : 'Neue Version?', kind: this.update_ ? 'primary' : 'secondary', action: () => { void this.checkUpdate(); } }
+      : { x: 46 + half, y, w: half, h: 66, label: 'Lokal spielen', sub: 'Als HTML laden', kind: 'secondary', action: () => { void this.download(); } };
+    for (const b of [fs, dl]) { drawButton(ctx, b, b.kind === 'primary' ? '#FFC233' : COLOR_INK); this.buttons.push(b); }
+    y += 84;
     // Versteckter fünfter Knopf: Testmodus
-    this.slot = { x: 30, y, w: FIELD_W - 60, h: 84 };
+    this.slot = { x: 30, y, w: FIELD_W - 60, h: 80 };
     if (secret.visible) {
       const tb: Button = { ...this.slot, label: `Testmodus: ${s.test ? 'an' : 'aus'}`, sub: 'Im Pausemenü: Boss sofort, Abschnitt wählen …', kind: s.test ? 'primary' : 'secondary', action: () => this.toggle('test') };
       drawButton(ctx, tb, '#FFC233');
       this.buttons.push(tb);
     }
-    y += 100;
+    y += 96;
     if (this.note) text(ctx, this.note, FIELD_W / 2, y, 17, COLOR_INK, 'center', 500);
     if (s.test) this.drawBossStats(ctx, y + (this.note ? 18 : 0));
     text(ctx, 'Steuerung: linke/rechte Hälfte halten = lenken.', FIELD_W / 2, H - 110, 16, COLOR_INK, 'center', 500);
     text(ctx, 'Bosskampf: halten = springen, loslassen = stehen.', FIELD_W / 2, H - 84, 16, COLOR_INK, 'center', 500);
     text(ctx, 'PC: A/D oder Pfeiltasten, W/Leertaste senkrecht, P Pause.', FIELD_W / 2, H - 58, 16, COLOR_INK, 'center', 500);
+    text(ctx, `Version ${APP_VERSION}${this.local ? ' · lokal' : ''}`, FIELD_W / 2, H - 28, 13, COLOR_INK, 'center', 500);
     ctx.restore();
   }
 }

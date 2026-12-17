@@ -1048,6 +1048,7 @@ export class Run implements Screen {
       }
     }
     this.bank();
+    this.app.roundEnd();
     const earned = Math.floor(this.coins);
     this.deathInfo = {
       meters: m, newBest, dailyBest,

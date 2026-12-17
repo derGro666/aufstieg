@@ -18,6 +18,8 @@ export interface App {
   sound: Sound;
   save: SaveData;
   persist(): void;
+  /** Rundenende: Sicherung schreiben, falls eingeschaltet. */
+  roundEnd(): void;
   toTitle(): void;
   toWorkshop(back: () => void, tab?: 'upgrades' | 'chars'): void;
   toSettings(back: () => void): void;
